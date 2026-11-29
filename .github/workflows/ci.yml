@@ -122,13 +122,18 @@ jobs:
     container: archlinux:latest
     steps:
       - uses: actions/checkout@v4
-      - name: Сборка по опубликованным исходникам PKGBUILD
+      - name: Проверка опубликованного источника и сборка текущих исходников
         run: |
           pacman -Syu --noconfirm base-devel sudo
           useradd -m b
           mkdir -p /pkg
           cp -r packaging/arch/. /pkg/
           chown -R b /pkg
+          su b -c "cd /pkg && makepkg --verifysource --nodeps"
+          tar --exclude='./.git' --transform='flags=r;s,^\.,WaySwitch-ci,' \
+            -czf /pkg/wayswitch-ci.tar.gz .
+          digest=$(sha256sum /pkg/wayswitch-ci.tar.gz | cut -d ' ' -f 1)
+          printf '\n_commit=ci\nsource=("wayswitch-ci.tar.gz")\nsha256sums=("%s")\n' "$digest" >> /pkg/PKGBUILD
           su b -c "cd /pkg && makepkg --nodeps"
           pacman -U --noconfirm /pkg/wayswitch-*.pkg.tar.zst
           wayswitch version
