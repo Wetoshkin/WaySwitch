@@ -170,6 +170,7 @@ def make_focus(generation=1, app="soffice", app_ids=("libreoffice-writer",)):
     ("Google Chrome", "google-chrome", (a11y.TEXT,), False, False),
     ("Google Chrome", "google-chrome", (a11y.TEXT,), True, False),
     ("Google Chrome", "google-chrome", (a11y.TEXT,), True, True),
+    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), False, False),
     ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, False),
     ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, True),
     ("Firefox", "firefox-beta", (a11y.TEXT, editable.EDITABLE), True, False),
