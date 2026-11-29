@@ -51,6 +51,10 @@ class NativeReplacer(Protocol):
     ) -> SpanResult | None: ...
 
 
+def is_firefox_app_name(app: str | None) -> bool:
+    return (app or "").casefold() in {"firefox", "firefox esr", "firefox-esr"}
+
+
 def is_firefox(focus):
     return any(app.casefold().removesuffix(".desktop") in {"firefox", "firefox-beta"}
                for app in focus.app_ids)
@@ -674,6 +678,29 @@ def _replace_shell_with_tree(tree, focus, source, target, commit, stopped, shell
         return SpanResult(UNCERTAIN, True)
     except Exception:  # noqa: BLE001 — не повторять запись после неопределённого ответа
         return SpanResult(UNCERTAIN if attempted else FAILED, attempted)
+
+
+def _keyboard_source_matches(tree, focus, source, stopped, context_provider) -> bool:
+    context = context_provider()
+    if context is None:
+        return False
+    check = _field_guard(tree, focus, context, stopped, context_provider=context_provider,
+                         roles=(61, 73, 79, 83, 85), require_editable=False)
+    if check() != _OK:
+        return False
+    caret = tree.caret(focus.field)
+    if type(caret) is not int or caret < len(source):
+        return False
+    start = caret - len(source)
+    left = max(0, start - 1)
+    actual = tree.text_range(focus.field, left, caret)
+    if not isinstance(actual, str) or len(actual) != caret - left:
+        return False
+    # A delayed focus event can leave only the end of the word in the key buffer.
+    if start and (actual[0].isalnum() or actual[0] == "_"):
+        return False
+    return (actual[start - left:].replace("\u00a0", " ") == source.replace("\u00a0", " ")
+            and tree.caret(focus.field) == caret and check() == _OK)
 
 
 def _replace_field_with_tree(tree, focus, source, target, commit, stopped, events,
