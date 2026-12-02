@@ -562,7 +562,7 @@ class AtspiWorker:
                     shell_available = req.shell and self._shell_backend is not None
                     result = None
                     # Firefox 160 acknowledges EditableText writes without changing the field.
-                    if not (shell_available and editable.is_firefox(req.focus)):
+                    if not editable.is_firefox(req.focus):
                         result = editable._replace_field_with_tree(
                             tree, req.focus, req.source, req.target,
                             commit_proxy, stopped_proxy, events,
