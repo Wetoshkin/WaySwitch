@@ -118,7 +118,7 @@ def fetch_verified(url: str, target: Path, sha256: str, *, opener=urllib.request
                     shutil.copyfileobj(source, dest)
             except urllib.error.HTTPError as exc:
                 if exc.code not in TRANSIENT_HTTP:
-                    if (ubuntu_active and exc.code == 404
+                    if (ubuntu_active and exc.code in {403, 404}
                             and ubuntu_index + 1 < len(ubuntu_candidates)):
                         last_error = exc
                         ubuntu_index += 1
