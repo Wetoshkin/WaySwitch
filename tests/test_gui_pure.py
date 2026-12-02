@@ -9,7 +9,7 @@ from wayswitch.doctor import Check
 from wayswitch.gui import gesture_keys, texts
 from wayswitch.gui.app import parse_gui_args, update_text
 from wayswitch.gui.autostart import tray_desktop_text
-from wayswitch.gui.tray import menu_layout
+from wayswitch.gui.tray import StatusNotifier, menu_layout
 from wayswitch.keycodes import (
     KEY_A,
     KEY_BACKSPACE,
@@ -159,6 +159,21 @@ def test_selection_feedback_english_wording(en_locale):
     assert feedback.title == "Could not confirm the correction"
     assert "Check the text in the field" in feedback.body
     assert "assigned key" in feedback.body
+
+
+@pytest.mark.parametrize("desktop,kde_available,suffix", [
+    ("KDE", True, "-kde-symbolic"),
+    ("KDE", False, "-symbolic"),
+    ("GNOME", True, "-symbolic"),
+])
+@pytest.mark.parametrize("paused", [False, True])
+def test_tray_uses_thinner_icons_on_plasma(monkeypatch, desktop, kde_available, suffix, paused):
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", desktop)
+    tray = StatusNotifier.__new__(StatusNotifier)
+    tray._status = {"paused": paused}
+    monkeypatch.setattr(tray, "_theme_has", lambda icon: kde_available or "-kde-" not in icon)
+    expected = "io.github.Wetoshkin.WaySwitch" + ("-paused" if paused else "") + suffix
+    assert tray._icon() == expected
 
 
 def test_tray_fix_selection_reports_result():

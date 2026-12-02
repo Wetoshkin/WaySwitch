@@ -72,6 +72,8 @@ udevadm control --reload-rules >/dev/null 2>&1 || :
 /usr/share/icons/hicolor/scalable/apps/io.github.Wetoshkin.WaySwitch.svg
 /usr/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-symbolic.svg
 /usr/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-paused-symbolic.svg
+/usr/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-kde-symbolic.svg
+/usr/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg
 
 %changelog
 * Sat Oct 24 2026 Wetoshkin <12889519+Wetoshkin@users.noreply.github.com> - %{ws_version}-1

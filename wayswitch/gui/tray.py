@@ -11,6 +11,7 @@ import os
 from collections.abc import Callable
 from typing import NamedTuple
 
+from wayswitch.backends.desktop import KDE, detect_desktop
 from wayswitch.gui import portable, texts
 from wayswitch.i18n import gettext as _
 
@@ -199,10 +200,15 @@ class StatusNotifier:
         Цветной значок приложения в панели GNOME теряется — там все значки
         symbolic, поэтому для панели есть отдельная монохромная пара.
         """
-        if self._status is None or self._status.get("paused"):
-            return (TRAY_PAUSED_ICON if self._theme_has(TRAY_PAUSED_ICON)
-                    else "media-playback-pause-symbolic")
-        return TRAY_ICON if self._theme_has(TRAY_ICON) else "input-keyboard-symbolic"
+        paused = self._status is None or self._status.get("paused")
+        icon = TRAY_PAUSED_ICON if paused else TRAY_ICON
+        if detect_desktop(os.environ) == KDE:
+            kde_icon = icon.removesuffix("-symbolic") + "-kde-symbolic"
+            if self._theme_has(kde_icon):
+                return kde_icon
+        if self._theme_has(icon):
+            return icon
+        return "media-playback-pause-symbolic" if paused else "input-keyboard-symbolic"
 
     @staticmethod
     def _theme_has(name: str) -> bool:

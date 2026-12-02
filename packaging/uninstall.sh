@@ -52,6 +52,8 @@ owned_by_package /etc/xdg/autostart/wayswitch-session.desktop \
 rm -rf /usr/local/share/wayswitch
 rm -f /usr/local/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-symbolic.svg
 rm -f /usr/local/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-paused-symbolic.svg
+rm -f /usr/local/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-kde-symbolic.svg
+rm -f /usr/local/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg
 # Удаляем только свой домен: чужие каталоги и переводы в share/locale не трогаем.
 rm -f /usr/local/share/locale/ru/LC_MESSAGES/wayswitch.mo
 rmdir /usr/local/share/locale/ru/LC_MESSAGES 2>/dev/null || true

@@ -169,6 +169,8 @@ mkdir -p "$ICONS/scalable/apps" "$ICONS/symbolic/apps" /usr/local/share/applicat
 install -m 644 "$SRC/packaging/icons/io.github.Wetoshkin.WaySwitch.svg" "$ICONS/scalable/apps/"
 install -m 644 "$SRC/packaging/icons/io.github.Wetoshkin.WaySwitch-symbolic.svg" "$ICONS/symbolic/apps/"
 install -m 644 "$SRC/packaging/icons/io.github.Wetoshkin.WaySwitch-paused-symbolic.svg" "$ICONS/symbolic/apps/"
+install -m 644 "$SRC/packaging/icons/io.github.Wetoshkin.WaySwitch-kde-symbolic.svg" "$ICONS/symbolic/apps/"
+install -m 644 "$SRC/packaging/icons/io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg" "$ICONS/symbolic/apps/"
 # Имя записи совпадает с APP_ID окна (io.github.Wetoshkin.WaySwitch.Settings): иначе
 # GNOME не связывает запущенное окно с ярлыком и рисует заглушку вместо значка.
 install -m 644 "$SRC/packaging/io.github.Wetoshkin.WaySwitch.Settings.desktop" \
