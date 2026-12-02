@@ -40,8 +40,8 @@ PlasmoidItem {
         : paused ? i18nd("wayswitch", "Words are not corrected")
         : i18nd("wayswitch", "Layout: %1", layoutName)
 
-    Plasmoid.icon: (running && !paused) ? "io.github.Wetoshkin.WaySwitch-symbolic"
-                                        : "io.github.Wetoshkin.WaySwitch-paused-symbolic"
+    Plasmoid.icon: (running && !paused) ? "io.github.Wetoshkin.WaySwitch-kde-symbolic"
+                                        : "io.github.Wetoshkin.WaySwitch-paused-kde-symbolic"
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
     toolTipMainText: "WaySwitch"
     toolTipSubText: stateTitle + (running ? "\n" + stateText : "")

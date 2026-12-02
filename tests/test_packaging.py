@@ -152,13 +152,16 @@ def test_symbolic_tray_icons_use_fill_only():
     """GTK и AppIndicator перекрашивают symbolic-значки по fill; обводка
     осталась бы тёмной на тёмной панели."""
     for name in ("io.github.Wetoshkin.WaySwitch-symbolic.svg",
-                 "io.github.Wetoshkin.WaySwitch-paused-symbolic.svg"):
+                 "io.github.Wetoshkin.WaySwitch-paused-symbolic.svg",
+                 "io.github.Wetoshkin.WaySwitch-kde-symbolic.svg",
+                 "io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg"):
         text = (ROOT / "icons" / name).read_text(encoding="utf-8")
         assert 'viewBox="0 0 16 16"' in text
         assert "stroke" not in text and "<text" not in text
 
 
-@pytest.mark.parametrize("suffix", ["symbolic", "paused-symbolic"])
+@pytest.mark.parametrize("suffix", ["symbolic", "paused-symbolic",
+                                    "kde-symbolic", "paused-kde-symbolic"])
 def test_symbolic_tray_icons_follow_plasma_text_color(suffix):
     root = ElementTree.parse(ROOT / "icons" / f"io.github.Wetoshkin.WaySwitch-{suffix}.svg")
     ns = {"svg": "http://www.w3.org/2000/svg"}

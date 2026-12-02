@@ -48,6 +48,8 @@ python3Packages.buildPythonApplication {
       ../icons/io.github.Wetoshkin.WaySwitch.svg
       ../icons/io.github.Wetoshkin.WaySwitch-symbolic.svg
       ../icons/io.github.Wetoshkin.WaySwitch-paused-symbolic.svg
+      ../icons/io.github.Wetoshkin.WaySwitch-kde-symbolic.svg
+      ../icons/io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg
       ../kde/io.github.Wetoshkin.wayswitch/metadata.json
       ../kde/io.github.Wetoshkin.wayswitch/contents/ui/main.qml
       (../../extension + "/wayswitch@wetoshkin.github.io/metadata.json")
@@ -84,6 +86,10 @@ python3Packages.buildPythonApplication {
       "$out/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-symbolic.svg"
     install -Dm644 packaging/icons/io.github.Wetoshkin.WaySwitch-paused-symbolic.svg \
       "$out/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-paused-symbolic.svg"
+    install -Dm644 packaging/icons/io.github.Wetoshkin.WaySwitch-kde-symbolic.svg \
+      "$out/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-kde-symbolic.svg"
+    install -Dm644 packaging/icons/io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg \
+      "$out/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg"
     install -Dm644 wayswitch/locale/ru/LC_MESSAGES/wayswitch.mo \
       "$out/share/locale/ru/LC_MESSAGES/wayswitch.mo"
     mkdir -p "$out/share/gnome-shell/extensions" "$out/share/plasma/plasmoids"

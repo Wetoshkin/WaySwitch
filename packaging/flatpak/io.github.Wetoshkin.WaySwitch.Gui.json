@@ -27,6 +27,8 @@
       "install -Dm644 io.github.Wetoshkin.WaySwitch.svg /app/share/icons/hicolor/scalable/apps/io.github.Wetoshkin.WaySwitch.svg",
       "install -Dm644 io.github.Wetoshkin.WaySwitch-symbolic.svg /app/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch.Gui-symbolic.svg",
       "install -Dm644 io.github.Wetoshkin.WaySwitch-paused-symbolic.svg /app/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch.Gui-paused-symbolic.svg",
+      "install -Dm644 io.github.Wetoshkin.WaySwitch-kde-symbolic.svg /app/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch.Gui-kde-symbolic.svg",
+      "install -Dm644 io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg /app/share/icons/hicolor/symbolic/apps/io.github.Wetoshkin.WaySwitch.Gui-paused-kde-symbolic.svg",
       "install -Dm644 LICENSE /app/share/licenses/wayswitch/LICENSE",
       "install -Dm644 wayswitch/data/LICENSE /app/share/licenses/wayswitch/DATA-LICENSE"
     ],
@@ -38,6 +40,8 @@
       {"type": "file", "path": "../icons/io.github.Wetoshkin.WaySwitch.svg"},
       {"type": "file", "path": "../icons/io.github.Wetoshkin.WaySwitch-symbolic.svg"},
       {"type": "file", "path": "../icons/io.github.Wetoshkin.WaySwitch-paused-symbolic.svg"},
+      {"type": "file", "path": "../icons/io.github.Wetoshkin.WaySwitch-kde-symbolic.svg"},
+      {"type": "file", "path": "../icons/io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg"},
       {"type": "file", "path": "../../LICENSE"}
     ]
   }]
