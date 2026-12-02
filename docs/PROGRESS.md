@@ -1,6 +1,6 @@
 # Состояние проекта
 
-Актуально на **2 декабря 2026 года**. Версия исходников — **1.2.5**.
+Актуально на **2 декабря 2026 года**. Версия исходников — **1.2.6**.
 [Опубликованные выпуски и пакеты](https://github.com/Wetoshkin/WaySwitch/releases/latest),
 [CI](https://github.com/Wetoshkin/WaySwitch/actions/workflows/ci.yml),
 [сборка и публикация релиза](https://github.com/Wetoshkin/WaySwitch/actions/workflows/release.yml).
