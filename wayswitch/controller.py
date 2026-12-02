@@ -30,7 +30,7 @@ from wayswitch.actuator import (
 from wayswitch.buffer import InputBuffer, KeyPress
 from wayswitch.config import Config, apps_path
 from wayswitch.detector import SENSITIVITY, Detector
-from wayswitch.editable import libreoffice_component
+from wayswitch.editable import is_firefox_app_name, libreoffice_component
 from wayswitch.gesture import ShiftGesture, TapKeyGesture
 from wayswitch.learning import (
     COUNT_LIMIT,
@@ -2206,6 +2206,11 @@ class Controller:
             return False
         plan.source_text = original + " " * tail
         plan.focus = self._live_snapshot() if self.probe is not None else None
+        if (self.backend.name == "kde" and plan.focus is not None
+                and not plan.focus.field and not plan.focus.password):
+            owner_app = self._buffer_owner[1] if self._buffer_owner is not None else None
+            if is_firefox_app_name(plan.focus.app or owner_app):
+                return False
         if self._uncertain_generation is not None:
             snap_gen = getattr(plan.focus, "generation", None)
             if snap_gen == self._uncertain_generation:
