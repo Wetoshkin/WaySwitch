@@ -44,9 +44,10 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.4:** fixes a false cancellation of native replacement during
-> continuous typing when the application briefly lags behind keyboard events.
-> Caret, text-length and safety checks remain in place.
+> **Version 1.2.5:** fixes partial corrections in Firefox on GNOME,
+> updates keyboard-based replacement in Firefox and Firefox ESR on Plasma
+> Wayland, and gives the Plasma tray icon thinner lines. During rapid typing
+> in Firefox on Plasma, the first word can still be missed.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
