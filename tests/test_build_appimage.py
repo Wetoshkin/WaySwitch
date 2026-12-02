@@ -190,7 +190,8 @@ def test_ubuntu_snapshot_transient_uses_archive_mirror(tmp_path):
     assert not target.with_suffix(".partial").exists()
 
 
-def test_ubuntu_mirror_404_tries_next_candidate(tmp_path):
+@pytest.mark.parametrize("status", [403, 404])
+def test_ubuntu_unavailable_mirror_tries_next_candidate(tmp_path, status):
     payload = b"ubuntu package bytes"
     sha256 = hashlib.sha256(payload).hexdigest()
     calls = []
@@ -201,7 +202,7 @@ def test_ubuntu_mirror_404_tries_next_candidate(tmp_path):
         if url == SNAPSHOT:
             raise urllib.error.HTTPError(url, 503, "Unavailable", {}, None)
         if url == ARCHIVE:
-            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+            raise urllib.error.HTTPError(url, status, "Unavailable", {}, None)
         assert url == SECURITY
         return io.BytesIO(payload)
 
@@ -236,16 +237,17 @@ def test_ubuntu_fallback_is_bounded_and_retries_primary_once(tmp_path):
     assert str(target) in str(error.value)
 
 
-def test_snapshot_permanent_404_does_not_use_mirrors(tmp_path):
+@pytest.mark.parametrize("status", [403, 404])
+def test_snapshot_permanent_error_does_not_use_mirrors(tmp_path, status):
     calls = []
 
     def opener(url, timeout):
         calls.append(url)
-        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        raise urllib.error.HTTPError(url, status, "Unavailable", {}, None)
 
     sleeps = []
     module = builder()
-    with pytest.raises(module.DownloadError, match="404"):
+    with pytest.raises(module.DownloadError, match=str(status)):
         module.fetch_verified(SNAPSHOT, tmp_path / "cache", "0" * 64,
                               opener=opener, sleep=sleeps.append)
     assert calls == [SNAPSHOT]

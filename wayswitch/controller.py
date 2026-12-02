@@ -436,7 +436,7 @@ class Controller:
                 or self.paused or self.locked or self.screen_locked()
                 or self._focus_wait_cancel)
 
-    def _wake_focus_after_idle(self):
+    def _wake_focus_after_idle(self, *, auto=False):
         """Разбудить уснувший опрос и ограниченно дождаться свежего фокуса.
 
         AtspiProbe после IDLE_STOP_SEC очищает снимок и завершает поток: первая
@@ -447,9 +447,11 @@ class Controller:
         """
         if self.probe is None or isinstance(self.probe, focus.NullProbe):
             return "skip", None
-        if not self._focus_guard_active():
-            # Защиты и исключений нет: ждать AT-SPI только ради проверки
-            # пароля не нужно. Снимок для истории/native проверяется отдельно.
+        guarded = self._focus_guard_active()
+        prepare_kde = (auto and self.config.general.auto_correct and not guarded
+                       and self.backend.name == "kde"
+                       and self.deferred_native_replacer is not None and self.buffer.is_empty())
+        if not guarded and not prepare_kde:
             return "skip", None
         try:
             snap = self.probe.snapshot()
@@ -457,11 +459,12 @@ class Controller:
             log.warning("снимок фокуса недоступен (%s)", type(exc).__name__)
             return "rejected", None
         now = self.clock()
-        if snap.protection(now) is False:
+        firefox = is_firefox_app_name(snap.app)
+        if snap.protection(now) is False and not (prepare_kde and firefox and not snap.field):
             # Фокус и так свежий и доверенный: заново будить нечего.
             self._focus_wake_attempted = False
             return "skip", None
-        if snap.app is not None:
+        if snap.app is not None and not (prepare_kde and firefox):
             return "skip", None
         recent_unknown = snap.age(now) <= focus.MAX_AGE_SEC
         if self._focus_wake_attempted:
@@ -475,18 +478,21 @@ class Controller:
             fresh, why = self._wake_focus(
                 probe, epoch,
                 accept=lambda s, at: None if s.protection(at) is True
-                else s.protection(at) is False,
-                cancelled=lambda: self._focus_wait_cancelled(probe, epoch))
+                else s.protection(at) is False and (not prepare_kde or s.field is not None),
+                cancelled=lambda: self._focus_wait_cancelled(probe, epoch),
+                timeout=0.35 if prepare_kde else None)
         finally:
             self._focus_waiting = False
             if self._key_depth == 0:
                 self._replay_focus_queue()
         if fresh is not None:
             self._focus_wake_attempted = False
+            if prepare_kde and not is_firefox_app_name(fresh.app):
+                return "skip", None
             return "woke", fresh
         if why == "cancelled":
             return "cancelled", None
-        if recent_unknown:
+        if recent_unknown or prepare_kde:
             return "skip", None  # позднюю привязку по-прежнему разрешает только native-проверка
         return "rejected", None
 
@@ -543,7 +549,7 @@ class Controller:
             # Первая клавиша после простоя: без ожидания снимок пуст, и слово
             # начнётся по неизвестному фокусу. Ждём ограниченно; при неудаче
             # защиту не ослабляем — слово просто не исправится.
-            why, snap = self._wake_focus_after_idle()
+            why, snap = self._wake_focus_after_idle(auto=True)
             if self._focus_wait_boundary:
                 # Клик/фикс во время ожидания: физически клавиша набрана до
                 # смены места, в новый буфер её не переносим (лучше не
@@ -1592,20 +1598,19 @@ class Controller:
             return None
         return selection
 
-    def _wake_focus(self, probe, epoch: int, accept, cancelled):
+    def _wake_focus(self, probe, epoch: int, accept, cancelled, *, timeout=None):
         """Разбудить опрос и ограниченно дождаться годного снимка фокуса.
 
         accept(снимок, время) -> True (годится) | False (ждать дальше) |
         None (ждать бессмысленно, например поле пароля). cancelled() — отмена
-        по внешнему событию (пауза, блокировка, смена probe, ввод). Дедлайн —
-        та же константа, что у явной selection-команды: новых таймеров нет.
+        по внешнему событию (пауза, блокировка, смена probe, ввод).
         """
         try:
             probe.poke()
         except Exception as exc:  # noqa: BLE001 — провайдер не должен ронять команду
             log.warning("опрос фокуса не разбужен (%s)", type(exc).__name__)
             return None, "error"
-        deadline = time.monotonic() + SELECTION_FOCUS_WAIT
+        deadline = time.monotonic() + (SELECTION_FOCUS_WAIT if timeout is None else timeout)
         while True:
             if cancelled():
                 return None, "cancelled"
@@ -1914,8 +1919,13 @@ class Controller:
             or self._secret_focus()
         self._pending += 1
 
+        firefox_field = (self.backend.name == "kde" and capture_focus is not None
+                         and capture_focus[2] is not None and capture_focus[-1] is False
+                         and capture_owner is not None
+                         and is_firefox_app_name(capture_owner[1]))
         ordered = (self.deferred_native_replacer is not None
-                   and not (manual or whole_phrase or span or caps_off or secret)
+                   and not (manual or whole_phrase or span or caps_off)
+                   and (not secret or firefox_field)
                    and tail > 0)
         quiet_interval = 0.060
         wait_until = (self.clock() + 0.45 if ordered and self.schedule_later is not None
@@ -2197,8 +2207,10 @@ class Controller:
             log.warning("не могу набрать текст в группе %s", target_group)
             return False
         # До границы слова человек продолжает печатать: клавиатурная замена не атомарна.
-        plan.require_verified = (deferred_native and span or self._provisional_binding
-                                 or reason in {"early", "url-early"})
+        needs_native = self._provisional_binding or reason in {"early", "url-early"}
+        guarded_span = deferred_native and (span or secret)
+        plan.require_verified = guarded_span or needs_native
+        plan.allow_guarded_keys = guarded_span and not needs_native
         original = (source_text if source_text is not None
                     else self.keymap.decode(keys, group_before))
         if self.dry_run:
