@@ -11,7 +11,16 @@ import pytest
 from tests.fakes import RU, US, FakeBackend, RecordingTypist, keys_for_text, make_keymap
 from tests.test_focus import DictTree
 from wayswitch import a11y, editable
-from wayswitch.actuator import ABORTED, UNCERTAIN, Backspace, Plan, SwitchLayout, Type, execute
+from wayswitch.actuator import (
+    ABORTED,
+    UNCERTAIN,
+    Backspace,
+    Plan,
+    SwitchLayout,
+    Type,
+    execute,
+    plan_fix,
+)
 from wayswitch.atspi_worker import (
     AtspiWorker,
     CancelToken,
@@ -676,6 +685,84 @@ def test_repeated_main_checks_finish_within_request_deadline(monkeypatch):
         assert calls == [main_thread] * 501
     finally:
         worker.close(timeout=1.0)
+
+@pytest.mark.parametrize("app", ["Firefox", "Firefox ESR", "firefox-esr"])
+@pytest.mark.parametrize("text, safe", [
+    ("Test ghbdtn", True),
+    ("Test ghghbdtn", False),
+    ("Test wrong!", False),
+])
+def test_kde_firefox_declines_native_write_before_using_keys(app, text, safe):
+    events = []
+    tree = WorkerTree(events)
+    tree.nodes[FIELD].update(role=79, app_name=app)
+    tree.on_insert = lambda *_: True  # Firefox can acknowledge an unchanged field.
+    tree.text = text
+    tree.position = len(text)
+    focus = make_focus(app=app, app_ids=())
+
+    class Stopped:
+        def __call__(self):
+            return False
+
+        def append_count(self):
+            return 0
+
+        def focus_snapshot(self):
+            return focus._replace(taken_at=time.monotonic())
+
+    @contextmanager
+    def changes(_conn, _field):
+        yield events
+
+    worker = AtspiWorker(connection_factory=_fake_conn, tree_factory=lambda _conn: tree,
+                         changes_factory=changes, context_provider=a11y.ShellContext,
+                         main_invoke=lambda fn: fn(), kde=True)
+    try:
+        result = worker.replace_span(focus, "ghbdtn", "привет", lambda: True, Stopped())
+        assert result == (None if safe else editable.SpanResult(ABORTED))
+        assert tree.writes == []
+        assert not worker.uncertain_active
+    finally:
+        worker.close(timeout=1)
+
+
+def test_kde_firefox_cannot_switch_to_keys_with_unconfirmed_field():
+    worker = AtspiWorker(kde=True, start=False)
+    focus = make_focus(app="Firefox", app_ids=())._replace(field=None)
+    assert worker.replace_span(focus, "ghbdtn", "привет", lambda: True, lambda: False) == (
+        editable.SpanResult(ABORTED))
+
+
+def test_kde_firefox_rechecks_text_after_switch_before_first_backspace():
+    tree = WorkerTree([])
+    tree.nodes[FIELD].update(role=79, app_name="Firefox")
+    focus = make_focus(app="Firefox", app_ids=())
+    typist = RecordingTypist()
+
+    class SwitchingBackend(FakeBackend):
+        def set(self, index):
+            super().set(index)
+            if index == RU:
+                tree.text = "guard"
+                tree.position = len(tree.text)
+
+    backend = SwitchingBackend(current=US)
+    plan = plan_fix(6, "привет", RU, make_keymap(), False)
+    plan.focus = focus
+    plan.source_text = "ghbdtn"
+    worker = AtspiWorker(connection_factory=_fake_conn, tree_factory=lambda _conn: tree,
+                         context_provider=a11y.ShellContext, main_invoke=lambda fn: fn(), kde=True)
+    try:
+        result = execute(
+            plan, typist, backend, restore_group=US, native_replacer=worker.replace_span,
+            native_append=lambda: 0, native_focus=lambda: focus._replace(taken_at=time.monotonic()))
+        assert result == ABORTED
+        assert typist.taps() == [] and not tree.writes
+        assert backend.current() == US
+    finally:
+        worker.close(timeout=1)
+
 
 @pytest.mark.parametrize("app_ids", [(), ("ordinary-editor",)])
 @pytest.mark.parametrize("cancel", [False, True])

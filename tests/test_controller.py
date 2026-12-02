@@ -1665,6 +1665,30 @@ def test_direct_typing_without_native_never_writes_keys(env):
 
 
 
+def test_kde_firefox_lost_field_cannot_fall_back_to_keys(env):
+    class BrowserProbe(SafeProbe):
+        visible = True
+
+        def snapshot(self):
+            if not self.visible:
+                return FocusSnapshot(taken_at=self.clock(), generation=2)
+            return FocusSnapshot("Firefox", False, self.clock(), field=(":1.1", "/field"),
+                                 generation=1)
+
+    probe = BrowserProbe(env["clock"])
+    ctrl = env["ctrl"]
+    ctrl.set_probe(probe)
+    ctrl.config.general.early_switch = False
+    env["backend"].name = "kde"
+    pending = deferred(env)
+    type_text(env, "ghbdtn ")
+    assert len(pending) == 1
+    probe.visible = False
+    pending.pop(0)()
+    assert env["typist"].taps() == []
+    assert env["backend"].set_calls == []
+
+
 class TwoFieldsProbe(SafeProbe):
     """Поле сначала A, затем тот же app, но новый field B (редактор пересоздан)."""
 

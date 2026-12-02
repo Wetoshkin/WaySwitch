@@ -169,6 +169,7 @@ class _Run:
         self._stop = stop
         self._hold = hold
         self._before_write = before_write
+        self.keyboard_guard: Callable[[], bool] | None = None
         self.native_append = native_append
         self.native_focus = native_focus
         self.write_checked = before_write is None
@@ -206,7 +207,8 @@ class _Run:
 
     def validate_write(self) -> bool:
         try:
-            self.write_checked = self._before_write() is True
+            self.write_checked = ((self._before_write is None or self._before_write() is True)
+                                  and (self.keyboard_guard is None or self.keyboard_guard()))
         finally:
             # Проверка может доставить физический ввод даже при отказе или ошибке.
             interrupted = self.native_aborted(before_write=True)
@@ -299,6 +301,10 @@ class _NativeStop:
             return self._run.native_focus()
         except Exception:  # noqa: BLE001 — неизвестный снимок не доказывает фокус
             return None
+
+    def recheck_keyboard(self, guard: Callable[[], bool]) -> None:
+        self._run.keyboard_guard = guard
+        self._run.write_checked = False
 
     def use_fast_switch(self) -> None:
         """Native-запись не шлёт клавиши: не ждать клиентский settle после раскладки."""

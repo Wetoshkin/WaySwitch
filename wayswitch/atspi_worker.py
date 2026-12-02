@@ -145,6 +145,7 @@ class AtspiWorker:
                  tree_factory: Callable[[object], object] | None = None,
                  changes_factory=None,
                  shell_backend=None,
+                 kde: bool = False,
                  context_provider: Callable[[], a11y.ShellContext | None] | None = None,
                  main_invoke: Callable[[Callable[[], None]], None] | None = None,
                  main_pump: Callable[[], None] | None = None,
@@ -156,6 +157,7 @@ class AtspiWorker:
         self._tree_factory = tree_factory or a11y._DbusTree
         self._changes_factory = changes_factory or editable._text_changes
         self._shell_backend = shell_backend
+        self._kde = kde
         self._context_provider = context_provider or a11y.query_shell_context
         self._main_invoke = main_invoke or _default_main_invoke
         self._main_pump = main_pump
@@ -294,13 +296,16 @@ class AtspiWorker:
                      commit: Callable[[], bool | None],
                      stopped: Callable[[], bool],
                      *, timeout: float = DEFAULT_TIMEOUT_SEC,
-                     shell: bool = False) -> editable.SpanResult | None:
+                     shell: bool = False,
+                     _recheck_keys: bool = False) -> editable.SpanResult | None:
         """Выполнить нативную замену через постоянный AT-SPI worker."""
         if not isinstance(focus, a11y.FocusSnapshot):
             return editable.SpanResult(editable.ABORTED)
         plain = bool(focus.app and focus.app.casefold() not in editable.KDE_APPS)
         if plain:
             if not editable._plain_field_ready(focus, source, target, stopped):
+                if self._kde_firefox(focus) and focus.protection(self._clock()) is not True:
+                    return editable.SpanResult(editable.ABORTED)
                 return None
         elif focus.app_ids:
             if (focus.app and (focus.app.casefold() not in {"soffice", "libreoffice"}
@@ -352,6 +357,12 @@ class AtspiWorker:
                 return editable.SpanResult(editable.UNCERTAIN, True)
             self.cancel(op_id)
             return editable.SpanResult(editable.ABORTED)
+        recheck = getattr(stopped, "recheck_keyboard", None)
+        if (item.result is None and not _recheck_keys and self._kde_firefox(focus)
+                and callable(recheck)):
+            recheck(lambda: self.replace_span(
+                focus, source, target, commit, stopped,
+                timeout=timeout, _recheck_keys=True) is None)
         return item.result
 
     # --- owner-thread ---
@@ -502,6 +513,9 @@ class AtspiWorker:
         # replace_span
         item.result = self._run_replace(item, conn, tree, ctx)
 
+    def _kde_firefox(self, focus: a11y.FocusSnapshot) -> bool:
+        return self._kde and editable.is_firefox_app_name(focus.app)
+
     def _run_replace(self, item: _QueuedItem, conn, tree, ctx) -> editable.SpanResult | None:
         req = item.request
         token = item.token
@@ -534,6 +548,12 @@ class AtspiWorker:
             return token.is_active()
 
         try:
+            if self._kde_firefox(req.focus):
+                # Firefox can acknowledge InsertText without editing the field.
+                if editable._keyboard_source_matches(
+                        tree, req.focus, req.source, stopped_proxy, self._context_provider):
+                    return None
+                return editable.SpanResult(editable.ABORTED)
             with self._changes_factory(conn, req.focus.field) as events:
                 if ctx is not None:
                     while ctx.pending():
