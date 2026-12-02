@@ -2286,6 +2286,55 @@ def test_deferred_first_word_precedes_later_word_decision(env):
     assert env["typist"].taps() == []
 
 
+@pytest.mark.parametrize("confirmed", [True, False])
+@pytest.mark.parametrize("initial_focus", ["known", "private", "late"])
+def test_kde_firefox_waits_and_checks_the_whole_queued_span(env, confirmed, initial_focus):
+    class FirefoxProbe(FieldProbe):
+        def snapshot(self):
+            if not self.visible:
+                return FocusSnapshot(generation=1)
+            return super().snapshot()._replace(app="Firefox")
+
+    ctrl = env["ctrl"]
+    probe = FirefoxProbe(env["clock"])
+    probe.visible = initial_focus != "late"
+    ctrl.set_probe(probe)
+    env["backend"].name = "kde"
+    ctrl.sleep = lambda _delay: setattr(probe, "visible", True)
+    attempts = []
+
+    def replace(_focus, source, target, _commit, stop):
+        attempts.append((source, target))
+        stop.recheck_keyboard(lambda: confirmed)
+        return None
+
+    ctrl.deferred_native_replacer = replace
+    queue = deferred(env)
+    timers = []
+    ctrl.schedule_later = lambda delay, run: timers.append((delay, run))
+    type_text(env, "g")
+    assert probe.visible
+    if initial_focus == "private":
+        ctrl._buffer_private = True
+    type_text(env, "hbdtn vbh ")
+    drain(queue)
+    delay, run = timers.pop(0)
+    env["clock"].now += delay
+    run()
+
+    assert attempts == [("ghbdtn vbh ", "привет мир ")]
+    if confirmed:
+        assert env["typist"].taps() == [(kc.KEY_BACKSPACE, False)] * 11 + [
+            env["km"].key_for(ch, RU) for ch in "привет мир "
+        ]
+        assert env["backend"].current() == RU
+        if initial_focus == "private":
+            assert env["corrected"] == []
+    else:
+        assert env["typist"].taps() == []
+        assert env["backend"].current() == US
+
+
 def test_deferred_first_word_retries_when_client_text_is_not_ready(env):
     from wayswitch.editable import SpanResult
 

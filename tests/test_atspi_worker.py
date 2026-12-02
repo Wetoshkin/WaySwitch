@@ -735,9 +735,16 @@ def test_kde_firefox_cannot_switch_to_keys_with_unconfirmed_field():
         editable.SpanResult(ABORTED))
 
 
-def test_kde_firefox_rechecks_text_after_switch_before_first_backspace():
+@pytest.mark.parametrize(("source", "target", "deferred_span"), [
+    ("ghbdtn", "привет", False),
+    ("ghbdtn vbh ", "привет мир ", True),
+])
+def test_kde_firefox_rechecks_text_after_switch_before_first_backspace(
+        source, target, deferred_span):
     tree = WorkerTree([])
     tree.nodes[FIELD].update(role=79, app_name="Firefox")
+    tree.text = source
+    tree.position = len(source)
     focus = make_focus(app="Firefox", app_ids=())
     typist = RecordingTypist()
 
@@ -749,9 +756,10 @@ def test_kde_firefox_rechecks_text_after_switch_before_first_backspace():
                 tree.position = len(tree.text)
 
     backend = SwitchingBackend(current=US)
-    plan = plan_fix(6, "привет", RU, make_keymap(), False)
+    plan = plan_fix(len(source), target, RU, make_keymap(), False)
     plan.focus = focus
-    plan.source_text = "ghbdtn"
+    plan.source_text = source
+    plan.require_verified = plan.allow_guarded_keys = deferred_span
     worker = AtspiWorker(connection_factory=_fake_conn, tree_factory=lambda _conn: tree,
                          context_provider=a11y.ShellContext, main_invoke=lambda fn: fn(), kde=True)
     try:
@@ -760,6 +768,7 @@ def test_kde_firefox_rechecks_text_after_switch_before_first_backspace():
             native_append=lambda: 0, native_focus=lambda: focus._replace(taken_at=time.monotonic()))
         assert result == ABORTED
         assert typist.taps() == [] and not tree.writes
+        assert backend.set_calls == [RU, US]
         assert backend.current() == US
     finally:
         worker.close(timeout=1)

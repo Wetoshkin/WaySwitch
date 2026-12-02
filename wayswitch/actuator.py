@@ -63,9 +63,10 @@ class Plan:
     steps: list = field(default_factory=list)
     source_text: str | None = None
     focus: FocusSnapshot | None = None
-    # Привязка буфера к полю не была подтверждена до первого символа: писать
-    # клавишами нельзя, только проверяемая замена диапазона.
+    # План требует доказанного диапазона. Для отложенного хвоста клавиши
+    # допустимы, только если адаптер перепроверит поле перед записью.
     require_verified: bool = False
+    allow_guarded_keys: bool = False
 
 
 class KeyTypist(Protocol):
@@ -471,8 +472,8 @@ def _execute_keys(plan: Plan, typist, run: _Run, key_delay: float, sleep,
             precheck_hold=False, native_replacer=native_replacer)
         if native_result is not _NATIVE_FALLBACK:
             return native_result
-        if plan.require_verified:
-            return ABORTED  # сомнительная привязка: клавишами чужой текст не трогаем
+        if plan.require_verified and not (plan.allow_guarded_keys and run.keyboard_guard):
+            return ABORTED
         for step in plan.steps:
             if status := interruption():
                 return status
