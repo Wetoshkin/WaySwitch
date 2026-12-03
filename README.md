@@ -415,6 +415,23 @@ WaySwitch читает устройства клавиатуры локальн�
 `journalctl --user -u wayswitch -n 30`. При неверном правиле udev или отсутствии
 модуля `uinput` ожидание продлится до устранения причины.
 
+### Omarchy 4
+
+WaySwitch использует IPC Hyprland. В пользовательском файле
+`~/.config/hypr/input.lua` добавьте `ru` к `kb_layout`, сохранив остальные
+раскладки. WaySwitch можно запускать пользовательской службой
+`systemctl --user enable --now wayswitch.service` в графическом сеансе.
+[Необязательный виджет Quickshell](packaging/omarchy/quickshell/README.md)
+показывает раскладку, управляет паузой и открывает настройки.
+
+Чтобы приостанавливать замену в конкретных системных слоях, укажите их
+точные имена через запятую в `[backend].exclude_layers` файла
+`~/.config/wayswitch/config.toml`. Имена открытых слоёв показывает
+`hyprctl -j layers`. По умолчанию список пуст. После закрытия выбранного
+слоя WaySwitch сверяет оставшиеся экземпляры и ждёт свежий снимок поля.
+В Omarchy 4.5 проверены слои меню и истории буфера обмена.
+Чтобы включить защиту для обоих, укажите `exclude_layers = "omarchy-menu,omarchy-clipboard"`.
+
 ## <img src=".github/assets/sec-start.png" width="28" align="top"> Первые шаги
 
 Откройте обычное редактируемое поле, переключитесь на английскую раскладку,
