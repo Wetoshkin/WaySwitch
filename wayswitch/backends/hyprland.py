@@ -18,6 +18,7 @@ from collections.abc import Callable
 
 from wayswitch.backends import xkbnames
 from wayswitch.backends.base import BackendError, LayoutBackend
+from wayswitch.config import is_layer_namespace
 from wayswitch.keymap import LayoutSpec
 
 
@@ -121,6 +122,13 @@ def parse_event(line: str, known=None) -> tuple[str, str] | None:
     return keyboard, layout
 
 
+def parse_layer_event(line: str) -> tuple[str, str] | None:
+    event, _, namespace = line.partition(">>")
+    if event in {"openlayer", "closelayer"} and is_layer_namespace(namespace):
+        return event, namespace
+    return None
+
+
 class HyprlandBackend(LayoutBackend):
     name = "hyprland"
     supports_auto = True
@@ -148,6 +156,9 @@ class HyprlandBackend(LayoutBackend):
         self._expected: int | None = None
         self._callbacks: list[Callable[[int, bool], None]] = []
         self._last_main: str | None = None
+        self._layer_names: frozenset[str] = frozenset()
+        self._layer_callback: Callable[[bool], None] | None = None
+        self._layer_active = False
         self._current = self._query()
         self._unwatch = (watch or _glib_watch)(self._ipc, self._on_line)
 
@@ -199,7 +210,48 @@ class HyprlandBackend(LayoutBackend):
     def on_change(self, cb: Callable[[int, bool], None]) -> None:
         self._callbacks.append(cb)
 
+    def watch_layers(self, names: frozenset[str], callback: Callable[[bool], None]) -> None:
+        self._layer_names = names
+        self._layer_callback = callback
+        self._set_layer_active(self._layers_active() if names else False)
+
+    def _set_layer_active(self, active: bool) -> None:
+        if self._layer_active != active:
+            self._layer_active = active
+            if self._layer_callback is not None:
+                self._layer_callback(active)
+
+    def _layers_active(self) -> bool:
+        try:
+            monitors = self._ipc.json("layers")
+            if not isinstance(monitors, dict) or not monitors:
+                return True
+            for monitor in monitors.values():
+                levels = monitor["levels"]
+                if not isinstance(levels, dict):
+                    return True
+                for surfaces in levels.values():
+                    if not isinstance(surfaces, list):
+                        return True
+                    for surface in surfaces:
+                        namespace = surface["namespace"]
+                        if not isinstance(namespace, str) or namespace in self._layer_names:
+                            return True
+            return False
+        except (OSError, ValueError, KeyError, TypeError):
+            return True
+
     def _on_line(self, line: str) -> None:
+        if self._layer_names:
+            if line == "*restart*":
+                self._set_layer_active(True)
+            elif line.startswith("configreloaded>>"):
+                self._set_layer_active(self._layers_active())
+            elif (layer := parse_layer_event(line)) and layer[1] in self._layer_names:
+                # Hyprland передаёт только namespace, а не ID слоя.
+                # open блокирует сразу, close требует полной сверки инстансов.
+                self._set_layer_active(layer[0] == "openlayer" or self._layers_active())
+                return
         if line.startswith("configreloaded>>") or line == "*restart*":
             self.layouts_changed()  # раскладки могли поменяться в конфиге
             return

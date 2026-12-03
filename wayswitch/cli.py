@@ -38,7 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("pause", help=_("pause corrections"))
     sub.add_parser("resume", help=_("resume corrections"))
     sub.add_parser("toggle", help=_("toggle pause (for a keyboard shortcut)"))
-    sub.add_parser("waybar", help=_("stream JSON for Waybar"))
+    waybar = sub.add_parser("waybar", help=_("stream JSON for Waybar"))
+    waybar.add_argument("--no-flash", action="store_true", help=_("omit corrected words"))
     sub.add_parser("fix", help=_("correct the last word"))
     sub.add_parser(
         "fix-selection", help=_("correct selected text (assign a shortcut in system settings)")
@@ -147,7 +148,7 @@ def _selection(command: str, target: str | None = None) -> int:
     return 1
 
 
-def _waybar() -> int:
+def _waybar(*, no_flash: bool = False) -> int:
     """Поток JSON для Waybar: строка на каждое изменение состояния.
 
     Подписывается на сигналы демона по D-Bus и следит за его появлением на
@@ -222,7 +223,8 @@ def _waybar() -> int:
             flash("fixed", original, fixed)
 
     bus.signal_subscribe(
-        BUS_NAME, INTERFACE, None, OBJECT_PATH, None, Gio.DBusSignalFlags.NONE, on_signal
+        BUS_NAME, INTERFACE, "StatusChanged" if no_flash else None, OBJECT_PATH,
+        None, Gio.DBusSignalFlags.NONE, on_signal
     )
     Gio.bus_watch_name_on_connection(
         bus, BUS_NAME, Gio.BusNameWatcherFlags.NONE, lambda *_: refresh(), lambda *_: refresh()
@@ -311,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
     if ns.command == "explain":
         return _explain(ns)
     if ns.command == "waybar":
-        return _waybar()
+        return _waybar(no_flash=ns.no_flash)
     if ns.command == "gui":
         from wayswitch.gui.app import main as gui_main
 
