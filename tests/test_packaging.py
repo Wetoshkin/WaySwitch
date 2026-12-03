@@ -152,9 +152,7 @@ def test_symbolic_tray_icons_use_fill_only():
     """GTK и AppIndicator перекрашивают symbolic-значки по fill; обводка
     осталась бы тёмной на тёмной панели."""
     for name in ("io.github.Wetoshkin.WaySwitch-symbolic.svg",
-                 "io.github.Wetoshkin.WaySwitch-paused-symbolic.svg",
-                 "io.github.Wetoshkin.WaySwitch-kde-symbolic.svg",
-                 "io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg"):
+                 "io.github.Wetoshkin.WaySwitch-paused-symbolic.svg"):
         text = (ROOT / "icons" / name).read_text(encoding="utf-8")
         assert 'viewBox="0 0 16 16"' in text
         assert "stroke" not in text and "<text" not in text
@@ -168,10 +166,17 @@ def test_symbolic_tray_icons_follow_plasma_text_color(suffix):
     style = root.find(".//svg:style[@id='current-color-scheme']", ns)
     assert style is not None and ".ColorScheme-Text" in style.text
     group = root.find("svg:g", ns)
-    assert group.attrib == {"class": "ColorScheme-Text", "fill": "currentColor"}
+    assert group.attrib["class"] == "ColorScheme-Text"
+    if suffix.endswith("kde-symbolic"):
+        assert root.getroot().attrib["viewBox"] == "0 0 24 24"
+        assert group.attrib["fill"] == "none"
+        assert group.attrib["stroke"] == "currentColor"
+    else:
+        assert group.attrib == {"class": "ColorScheme-Text", "fill": "currentColor"}
     shapes = list(group)
     assert shapes
-    assert all("fill" not in shape.attrib and "style" not in shape.attrib for shape in shapes)
+    assert all(shape.tag.startswith("{" + ns["svg"] + "}") for shape in shapes)
+    assert all({"fill", "stroke", "style"}.isdisjoint(shape.attrib) for shape in shapes)
 
 
 def test_installer_installs_icon_and_removes_old_entry():
