@@ -1,5 +1,6 @@
 """Bounded native replacement in verified editable fields."""
 
+import logging
 import sys
 import time
 from collections.abc import Callable
@@ -14,6 +15,7 @@ KDE_APPS = frozenset({"soffice", "libreoffice", "soffice.bin"})
 DONE, ABORTED, FAILED, UNCERTAIN = "done", "aborted", "failed", "uncertain"
 _OK, _ABORT, _UNSUPPORTED = "ok", "abort", "unsupported"
 _SELECTED = "selected"
+log = logging.getLogger("wayswitch")
 
 
 def _drain_thread_events() -> None:
@@ -683,24 +685,34 @@ def _replace_shell_with_tree(tree, focus, source, target, commit, stopped, shell
 def _keyboard_source_matches(tree, focus, source, stopped, context_provider) -> bool:
     context = context_provider()
     if context is None:
+        log.debug("uinput verification: context-unavailable")
         return False
     check = _field_guard(tree, focus, context, stopped, context_provider=context_provider,
                          roles=(61, 73, 79, 83, 85), require_editable=False)
     if check() != _OK:
+        log.debug("uinput verification: field-unconfirmed")
         return False
     caret = tree.caret(focus.field)
     if type(caret) is not int or caret < len(source):
+        log.debug("uinput verification: caret-unavailable")
         return False
     start = caret - len(source)
     left = max(0, start - 1)
     actual = tree.text_range(focus.field, left, caret)
     if not isinstance(actual, str) or len(actual) != caret - left:
+        log.debug("uinput verification: range-unavailable")
         return False
     # A delayed focus event can leave only the end of the word in the key buffer.
     if start and (actual[0].isalnum() or actual[0] == "_"):
+        log.debug("uinput verification: partial-word")
         return False
-    return (actual[start - left:].replace("\u00a0", " ") == source.replace("\u00a0", " ")
-            and tree.caret(focus.field) == caret and check() == _OK)
+    if actual[start - left:].replace("\u00a0", " ") != source.replace("\u00a0", " "):
+        log.debug("uinput verification: range-mismatch")
+        return False
+    if tree.caret(focus.field) != caret or check() != _OK:
+        log.debug("uinput verification: field-changed")
+        return False
+    return True
 
 
 def _replace_field_with_tree(tree, focus, source, target, commit, stopped, events,
