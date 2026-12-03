@@ -429,8 +429,9 @@ WaySwitch использует IPC Hyprland. В пользовательском
 `~/.config/wayswitch/config.toml`. Имена открытых слоёв показывает
 `hyprctl -j layers`. По умолчанию список пуст. После закрытия выбранного
 слоя WaySwitch сверяет оставшиеся экземпляры и ждёт свежий снимок поля.
-В Omarchy 4.5 проверены слои меню и истории буфера обмена.
-Чтобы включить защиту для обоих, укажите `exclude_layers = "omarchy-menu,omarchy-clipboard"`.
+В Omarchy 4.5 проверены слои меню, истории буфера обмена и запроса Polkit.
+Чтобы включить защиту для них, укажите
+`exclude_layers = "omarchy-menu,omarchy-clipboard,omarchy-polkit"`.
 
 ## <img src=".github/assets/sec-start.png" width="28" align="top"> Первые шаги
 

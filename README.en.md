@@ -268,8 +268,9 @@ separated by commas in `[backend].exclude_layers` in
 `~/.config/wayswitch/config.toml`. Use `hyprctl -j layers` to see open layer
 names. The list defaults to empty. When a selected layer closes, WaySwitch
 checks for remaining instances and waits for a fresh focus snapshot.
-The menu and clipboard history layers were verified with Omarchy 4.5.
-To protect both, use `exclude_layers = "omarchy-menu,omarchy-clipboard"`.
+The menu, clipboard history and Polkit prompt layers were verified with
+Omarchy 4.5. To protect them, use
+`exclude_layers = "omarchy-menu,omarchy-clipboard,omarchy-polkit"`.
 
 ## Gestures
 
