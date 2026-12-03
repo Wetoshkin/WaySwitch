@@ -277,3 +277,20 @@ def test_save_preserves_config_when_existing_schema_cannot_be_read(tmp_path, mon
         cfgmod.save(cfgmod.Config(), path)
     assert path.read_text(encoding="utf8") == original
     assert not path.with_suffix(".tmp").exists()
+
+
+def test_hyprland_layer_config_is_opt_in_and_round_trips(tmp_path):
+    cfg = cfgmod.from_dict({})
+    assert cfgmod.excluded_layer_names(cfg.backend.exclude_layers) == frozenset()
+    cfg.backend.exclude_layers = "shell.prompt,launcher"
+    path = tmp_path / "config.toml"
+    cfgmod.save(cfg, path)
+    assert cfgmod.excluded_layer_names(cfgmod.load(path).backend.exclude_layers) == {
+        "shell.prompt", "launcher"
+    }
+
+
+@pytest.mark.parametrize("layers", [" ", "one,,two", "one,one", "menu*", "x" * 129])
+def test_hyprland_layer_config_requires_exact_names(layers):
+    with pytest.raises(cfgmod.ConfigError, match="exclude_layers"):
+        cfgmod.from_dict({"backend": {"exclude_layers": layers}})

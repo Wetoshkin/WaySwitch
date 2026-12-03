@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import tomllib
 from collections.abc import Iterable
@@ -124,6 +125,7 @@ class Backend:
     # счётчиком нажатий сочетания. Он ошибается при смене раскладки мышью,
     # поэтому автоисправление там включается только по желанию.
     track_hotkey: bool = False
+    exclude_layers: str = ""
 
 
 @dataclass
@@ -224,6 +226,20 @@ def _section_from_dict(cls, data: dict):
     return cls(**kwargs)
 
 
+def is_layer_namespace(name: str) -> bool:
+    return re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", name) is not None
+
+
+def excluded_layer_names(value: str) -> frozenset[str]:
+    if not value:
+        return frozenset()
+    names = value.split(",")
+    if (len(names) > 32 or not all(is_layer_namespace(name) for name in names)
+            or len(set(names)) != len(names)):
+        raise ConfigError("exclude_layers: имена слоёв через запятую, без пробелов и дублей")
+    return frozenset(names)
+
+
 def _validate(cfg: Config) -> None:
     g, ge, t, b = cfg.general, cfg.gesture, cfg.typing, cfg.backend
     if g.sensitivity not in SENSITIVITY_NAMES:
@@ -274,6 +290,7 @@ def _validate(cfg: Config) -> None:
         raise ConfigError(f"prefer: допустимо {BACKEND_PREFS}")
     if b.shell_typing not in SHELL_TYPING:
         raise ConfigError(f"shell_typing: допустимо {SHELL_TYPING}")
+    excluded_layer_names(b.exclude_layers)
 
 
 # Клавиши действий над выделенным текстом и что они делают (для сообщений).

@@ -433,3 +433,47 @@ def test_hyprland_main_keyboard_when_main_is_virtual():
     ]}
     assert hyprland.main_keyboard(devices)["name"] == "at-kbd"
     assert hyprland.main_keyboard(devices, prefer="yubico-yubikey")["name"] == "yubico-yubikey"
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("openlayer>>shell.prompt", ("openlayer", "shell.prompt")),
+    ("closelayer>>shell.prompt", ("closelayer", "shell.prompt")),
+    ("openlayer>>shell prompt", None),
+    ("openlayer>>*", None),
+    ("openlayer>>" + "x" * 129, None),
+    ("activewindow>>shell.prompt", None),
+])
+def test_parse_hyprland_layer_events(line, expected):
+    assert hyprland.parse_layer_event(line) == expected
+
+
+def test_hyprland_keeps_protection_until_last_layer_is_gone_and_reconciled():
+    class LayerIpc(FakeHypr):
+        namespaces = ["shell.prompt", "shell.prompt", "shell.prompt-other"]
+
+        def json(self, command):
+            if command != "layers":
+                return super().json(command)
+            if self.namespaces is None:
+                raise TimeoutError
+            entries = [{"namespace": name} for name in self.namespaces]
+            return {"VM-1": {"levels": {"3": entries}}}
+
+    ipc = LayerIpc()
+    backend, events = make_hypr(ipc)
+    states = []
+    backend.watch_layers(frozenset({"shell.prompt"}), states.append)
+    assert states == [True]
+    ipc.namespaces.pop(0)
+    events["cb"]("closelayer>>shell.prompt")
+    assert states == [True]
+    ipc.namespaces = None
+    events["cb"]("closelayer>>shell.prompt")
+    assert states == [True]
+    ipc.namespaces = ["shell.prompt-other"]
+    events["cb"]("closelayer>>shell.prompt")
+    assert states == [True, False]
+    events["cb"]("openlayer>>shell.prompt-other")
+    assert states == [True, False]
+    events["cb"]("openlayer>>shell.prompt")
+    assert states == [True, False, True]
