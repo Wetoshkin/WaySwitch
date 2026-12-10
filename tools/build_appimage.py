@@ -67,6 +67,10 @@ class DownloadError(RuntimeError):
     """Загрузка не удалась; сообщение содержит URL, цель и последнюю ошибку."""
 
 
+class TransientDownloadError(DownloadError):
+    """Повторы одной загрузки исчерпаны из-за временной ошибки сети."""
+
+
 def _ubuntu_fallbacks(url: str) -> tuple[str, ...]:
     """Зеркала официального архива для строго закреплённого snapshot pool-файла.
 
@@ -92,7 +96,11 @@ def _ubuntu_fallbacks(url: str) -> tuple[str, ...]:
 def _download_error(url: str, target: Path, last_url: str,
                     error: Exception) -> DownloadError:
     last = f" (last URL: {last_url})" if last_url != url else ""
-    return DownloadError(f"download failed: {url} -> {target}{last}: {error}")
+    transient = isinstance(error, (urllib.error.URLError, TimeoutError))
+    if isinstance(error, urllib.error.HTTPError):
+        transient = error.code in TRANSIENT_HTTP
+    kind = TransientDownloadError if transient else DownloadError
+    return kind(f"download failed: {url} -> {target}{last}: {error}")
 
 
 def fetch_verified(url: str, target: Path, sha256: str, *, opener=urllib.request.urlopen,
@@ -169,6 +177,22 @@ def fetch_verified(url: str, target: Path, sha256: str, *, opener=urllib.request
         partial.unlink(missing_ok=True)
 
 
+def download_packages(packages, download) -> None:
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for attempt in range(3):
+            jobs = [(package, pool.submit(download, package)) for package in packages]
+            packages = []
+            for package, job in jobs:
+                try:
+                    job.result()
+                except TransientDownloadError:
+                    if attempt == 2:
+                        raise
+                    packages.append(package)
+            if not packages:
+                return
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -181,7 +205,6 @@ def main() -> None:
     cache = output / "downloads"
     cache.mkdir(exist_ok=True)
     lock = json.loads((ROOT / "packaging/appimage/dependencies.json").read_text())
-    appdir.mkdir()
 
     def download(package):
         target = cache / package["file"]
@@ -189,20 +212,19 @@ def main() -> None:
             raise ValueError("Invalid dependency filename")
         fetch_verified(package["url"], target, package["sha256"])
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(download, lock["packages"]))
+    common = lock["common_licenses"]
+    download_packages([*lock["packages"], common], download)
+    runtime = cache / "runtime-x86_64"
+    fetch_verified(lock["runtime"]["url"], runtime, lock["runtime"]["sha256"])
+    appdir.mkdir()
     for package in lock["packages"]:
         target = cache / package["file"]
         subprocess.run(["dpkg-deb", "--extract", str(target), str(appdir)], check=True)
-    common = lock["common_licenses"]
-    download(common)
     with tempfile.TemporaryDirectory(prefix="licenses-", dir=output) as temporary:
         subprocess.run(["dpkg-deb", "--extract", str(cache / common["file"]), temporary],
                         check=True)
         shutil.copytree(Path(temporary) / "usr/share/common-licenses",
                         appdir / "usr/share/common-licenses")
-    runtime = cache / "runtime-x86_64"
-    fetch_verified(lock["runtime"]["url"], runtime, lock["runtime"]["sha256"])
     shutil.copytree(ROOT / "wayswitch", appdir / "usr/share/wayswitch/wayswitch",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     # Python читает каталог из пакета, а стандартный share/locale нужен для
