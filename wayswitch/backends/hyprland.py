@@ -159,6 +159,7 @@ class HyprlandBackend(LayoutBackend):
         self._layer_names: frozenset[str] = frozenset()
         self._layer_callback: Callable[[bool], None] | None = None
         self._layer_active = False
+        self._cancel_layer_retry: Callable[[], None] | None = None
         self._current = self._query()
         self._unwatch = (watch or _glib_watch)(self._ipc, self._on_line)
 
@@ -213,7 +214,25 @@ class HyprlandBackend(LayoutBackend):
     def watch_layers(self, names: frozenset[str], callback: Callable[[bool], None]) -> None:
         self._layer_names = names
         self._layer_callback = callback
-        self._set_layer_active(self._layers_active() if names else False)
+        self._sync_layers()
+
+    def _stop_layer_retry(self) -> None:
+        if self._cancel_layer_retry is not None:
+            self._cancel_layer_retry()
+            self._cancel_layer_retry = None
+
+    def _poll_layers(self) -> bool:
+        active = self._layers_active() if self._layer_names else False
+        self._set_layer_active(active is not False)
+        if active is None:
+            return True
+        self._cancel_layer_retry = None
+        return False
+
+    def _sync_layers(self) -> None:
+        self._stop_layer_retry()
+        if self._poll_layers():
+            self._cancel_layer_retry = _schedule_layer_retry(self._poll_layers)
 
     def _set_layer_active(self, active: bool) -> None:
         if self._layer_active != active:
@@ -221,36 +240,42 @@ class HyprlandBackend(LayoutBackend):
             if self._layer_callback is not None:
                 self._layer_callback(active)
 
-    def _layers_active(self) -> bool:
+    def _layers_active(self) -> bool | None:
         try:
             monitors = self._ipc.json("layers")
             if not isinstance(monitors, dict) or not monitors:
-                return True
+                return None
             for monitor in monitors.values():
                 levels = monitor["levels"]
                 if not isinstance(levels, dict):
-                    return True
+                    return None
                 for surfaces in levels.values():
                     if not isinstance(surfaces, list):
-                        return True
+                        return None
                     for surface in surfaces:
                         namespace = surface["namespace"]
-                        if not isinstance(namespace, str) or namespace in self._layer_names:
+                        if not isinstance(namespace, str):
+                            return None
+                        if namespace in self._layer_names:
                             return True
             return False
         except (OSError, ValueError, KeyError, TypeError):
-            return True
+            return None
 
     def _on_line(self, line: str) -> None:
         if self._layer_names:
             if line == "*restart*":
+                self._stop_layer_retry()
                 self._set_layer_active(True)
             elif line.startswith("configreloaded>>"):
-                self._set_layer_active(self._layers_active())
+                self._sync_layers()
             elif (layer := parse_layer_event(line)) and layer[1] in self._layer_names:
                 # Hyprland передаёт только namespace, а не ID слоя.
                 # open блокирует сразу, close требует полной сверки инстансов.
-                self._set_layer_active(layer[0] == "openlayer" or self._layers_active())
+                if layer[0] == "openlayer":
+                    self._set_layer_active(True)
+                else:
+                    self._sync_layers()
                 return
         if line.startswith("configreloaded>>") or line == "*restart*":
             self.layouts_changed()  # раскладки могли поменяться в конфиге
@@ -272,6 +297,7 @@ class HyprlandBackend(LayoutBackend):
             cb(index, external)
 
     def close(self) -> None:
+        self._stop_layer_retry()
         if self._unwatch is not None:
             self._unwatch()
 
@@ -279,6 +305,13 @@ class HyprlandBackend(LayoutBackend):
 def _clean(value: str) -> str:
     # getoption отдаёт "[[EMPTY]]" для пустых строковых опций.
     return "" if value.strip() in ("[[EMPTY]]", "") else value.strip()
+
+
+def _schedule_layer_retry(callback):
+    from gi.repository import GLib
+
+    source = GLib.timeout_add_seconds(1, callback)
+    return lambda: GLib.source_remove(source)
 
 
 def _glib_watch(ipc: HyprIpc, on_line):
