@@ -8,6 +8,7 @@ import re
 import struct
 import sys
 import urllib.error
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -319,6 +320,36 @@ def test_verified_download_uses_valid_cache_without_network(tmp_path):
 
     builder().fetch_verified(SNAPSHOT, target, hashlib.sha256(payload).hexdigest(),
                              opener=opener)
+
+
+def test_package_batch_retries_only_unavailable_packages():
+    module = builder()
+    calls = Counter()
+
+    def download(name):
+        calls[name] += 1
+        if name == "unavailable" and calls[name] < 3:
+            raise module.TransientDownloadError(name)
+
+    module.download_packages(["first", "unavailable", "last"], download)
+    assert calls == {"first": 1, "unavailable": 3, "last": 1}
+
+
+@pytest.mark.parametrize("error_name, expected_calls", [
+    ("TransientDownloadError", 3), ("DownloadError", 1), ("ValueError", 1),
+])
+def test_package_batch_stops_on_persistent_or_permanent_errors(error_name, expected_calls):
+    module = builder()
+    error = ValueError if error_name == "ValueError" else getattr(module, error_name)
+    calls = []
+
+    def download(name):
+        calls.append(name)
+        raise error(name)
+
+    with pytest.raises(error, match="package"):
+        module.download_packages(["package"], download)
+    assert calls == ["package"] * expected_calls
 
 
 def test_common_licenses_have_a_verified_source():
