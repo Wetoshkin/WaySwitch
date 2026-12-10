@@ -443,6 +443,7 @@ class Controller:
                 or snapshot.protection(self.clock()) is not False):
             return True
         self._focus_after_modal = None
+        self._emit_status()
         return False
 
     def set_caps(self, on: bool) -> None:

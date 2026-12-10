@@ -2478,6 +2478,8 @@ def test_shortcut_partial_word_is_forgotten_at_new_input_boundary(env, boundary)
 
 def test_compositor_modal_drops_pending_correction_and_waits_for_a_fresh_field(env):
     ctrl, clock = env["ctrl"], env["clock"]
+    statuses = []
+    ctrl.on_status = statuses.append
 
     class Probe(SafeProbe):
         taken_at = 99.0
@@ -2508,5 +2510,7 @@ def test_compositor_modal_drops_pending_correction_and_waits_for_a_fresh_field(e
     assert not env["corrected"]
     assert env["backend"].current() == US
     probe.taken_at = clock()
+    type_text(env, "hello ")
+    assert statuses[-1]["active"]
     type_text(env, "ghbdtn ")
     assert env["corrected"] == [("ghbdtn", "привет", False)]

@@ -447,7 +447,14 @@ def test_parse_hyprland_layer_events(line, expected):
     assert hyprland.parse_layer_event(line) == expected
 
 
-def test_hyprland_keeps_protection_until_last_layer_is_gone_and_reconciled():
+def test_hyprland_keeps_protection_until_last_layer_is_gone_and_reconciled(monkeypatch):
+    timers = []
+
+    def schedule(callback):
+        timers.append(callback)
+        return lambda: timers.remove(callback)
+
+    monkeypatch.setattr(hyprland, "_schedule_layer_retry", schedule, raising=False)
     class LayerIpc(FakeHypr):
         namespaces = ["shell.prompt", "shell.prompt", "shell.prompt-other"]
 
@@ -471,9 +478,16 @@ def test_hyprland_keeps_protection_until_last_layer_is_gone_and_reconciled():
     events["cb"]("closelayer>>shell.prompt")
     assert states == [True]
     ipc.namespaces = ["shell.prompt-other"]
-    events["cb"]("closelayer>>shell.prompt")
+    assert len(timers) == 1
+    assert timers.pop()() is False
     assert states == [True, False]
     events["cb"]("openlayer>>shell.prompt-other")
     assert states == [True, False]
     events["cb"]("openlayer>>shell.prompt")
     assert states == [True, False, True]
+    ipc.namespaces = None
+    backend.watch_layers(frozenset({"shell.prompt"}), states.append)
+    assert len(timers) == 1
+    assert timers[0]() is True
+    backend.close()
+    assert not timers
