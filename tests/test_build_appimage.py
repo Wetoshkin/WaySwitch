@@ -25,6 +25,10 @@ SECURITY = (
     "https://security.ubuntu.com/ubuntu/pool/main/p/pcre2/"
     "libpcre2-8-0_10.42-4ubuntu2.2_amd64.deb"
 )
+LAUNCHPAD = (
+    "https://launchpad.net/ubuntu/+archive/primary/+files/"
+    "libpcre2-8-0_10.42-4ubuntu2.2_amd64.deb"
+)
 
 
 def request_url(request):
@@ -142,7 +146,7 @@ def test_verified_download_falls_back_to_api_asset(tmp_path, monkeypatch):
 
 def test_ubuntu_fallbacks_only_for_strict_snapshot_pool():
     module = builder()
-    assert module._ubuntu_fallbacks(SNAPSHOT) == (ARCHIVE, SECURITY)
+    assert module._ubuntu_fallbacks(SNAPSHOT) == (ARCHIVE, SECURITY, LAUNCHPAD)
     encoded = (
         "https://snapshot.ubuntu.com/ubuntu/20261106T000000Z/pool/main/x/xz-utils/"
         "liblzma5_5.6.1%2breally5.4.5-1ubuntu0.4_amd64.deb"
@@ -213,6 +217,23 @@ def test_ubuntu_unavailable_mirror_tries_next_candidate(tmp_path, status):
     assert sleeps == [0.5]
 
 
+def test_superseded_package_downloads_from_launchpad(tmp_path):
+    payload = b"pinned package version"
+    target = tmp_path / "cache"
+
+    def opener(url, timeout):
+        if url == SNAPSHOT:
+            raise urllib.error.HTTPError(url, 503, "Unavailable", {}, None)
+        if url in (ARCHIVE, SECURITY):
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        assert url == LAUNCHPAD
+        return io.BytesIO(payload)
+
+    builder().fetch_verified(SNAPSHOT, target, hashlib.sha256(payload).hexdigest(),
+                             opener=opener, sleep=lambda _: None)
+    assert target.read_bytes() == payload
+
+
 def test_ubuntu_fallback_is_bounded_and_retries_primary_once(tmp_path):
     calls = []
 
@@ -228,8 +249,8 @@ def test_ubuntu_fallback_is_bounded_and_retries_primary_once(tmp_path):
     target = tmp_path / "cache"
     with pytest.raises(module.DownloadError, match="503") as error:
         module.fetch_verified(SNAPSHOT, target, "0" * 64, opener=opener,
-                              sleep=sleeps.append, attempts=4, base_delay=0.25)
-    assert calls == [SNAPSHOT, ARCHIVE, SECURITY, SNAPSHOT]
+                              sleep=sleeps.append, attempts=5, base_delay=0.25)
+    assert calls == [SNAPSHOT, ARCHIVE, SECURITY, LAUNCHPAD, SNAPSHOT]
     assert sleeps == [0.25]
     assert not target.exists()
     assert not target.with_suffix(".partial").exists()
