@@ -44,10 +44,10 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.6** fixes the skipped first word during rapid typing in
-> Firefox and Firefox ESR on Plasma Wayland. Continuous two-word typing and
-> focus changes were tested on Debian 13. Firefox ESR can still miss a
-> single word typed immediately after focus moves into the field.
+> **Version 1.2.7** fixes layout correction in the DeepSeek Harness editor in
+> Firefox on Plasma Wayland. It includes updated Plasma icons, a setting to pause
+> corrections in selected Hyprland layers, and an Omarchy widget. Firefox can
+> still miss a word typed into a regular field immediately after focus changes.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
