@@ -83,7 +83,10 @@ def _ubuntu_fallbacks(url: str) -> tuple[str, ...]:
         if segment in {".", ".."} or re.search(r"%(?:2e|2f|3f|23|5c)", segment,
                                                re.IGNORECASE):
             return ()
-    return tuple(f"{mirror}/pool/{match[1]}/{path}" for mirror in UBUNTU_MIRRORS)
+    mirrors = tuple(f"{mirror}/pool/{match[1]}/{path}" for mirror in UBUNTU_MIRRORS)
+    # После обновления пакета зеркала удаляют прежнюю версию, Launchpad хранит её.
+    filename = path.rsplit("/", 1)[-1]
+    return (*mirrors, f"https://launchpad.net/ubuntu/+archive/primary/+files/{filename}")
 
 
 def _download_error(url: str, target: Path, last_url: str,

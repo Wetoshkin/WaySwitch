@@ -2287,13 +2287,15 @@ def test_deferred_first_word_precedes_later_word_decision(env):
 
 
 @pytest.mark.parametrize("confirmed", [True, False])
-@pytest.mark.parametrize("initial_focus", ["known", "private", "late"])
+@pytest.mark.parametrize("initial_focus", ["known", "private", "late", "nested"])
 def test_kde_firefox_waits_and_checks_the_whole_queued_span(env, confirmed, initial_focus):
     class FirefoxProbe(FieldProbe):
+        owner = None
+
         def snapshot(self):
             if not self.visible:
                 return FocusSnapshot(generation=1)
-            return super().snapshot()._replace(app="Firefox")
+            return super().snapshot()._replace(app="Firefox", focus_owner=self.owner)
 
     ctrl = env["ctrl"]
     probe = FirefoxProbe(env["clock"])
@@ -2314,6 +2316,9 @@ def test_kde_firefox_waits_and_checks_the_whole_queued_span(env, confirmed, init
     ctrl.schedule_later = lambda delay, run: timers.append((delay, run))
     type_text(env, "g")
     assert probe.visible
+    if initial_focus == "nested":
+        probe.owner = probe.field
+        probe.field = (":1.1", "/paragraph")
     if initial_focus == "private":
         ctrl._buffer_private = True
     type_text(env, "hbdtn vbh ")
@@ -2469,3 +2474,39 @@ def test_shortcut_partial_word_is_forgotten_at_new_input_boundary(env, boundary)
     ctrl.on_layout_changed(None, True)
     type_text(env, "ghbdtn ")
     assert ctrl.stats["corrections"] == 1
+
+
+def test_compositor_modal_drops_pending_correction_and_waits_for_a_fresh_field(env):
+    ctrl, clock = env["ctrl"], env["clock"]
+
+    class Probe(SafeProbe):
+        taken_at = 99.0
+
+        def snapshot(self):
+            return FocusSnapshot("editor", False, self.taken_at, field=(":editor", "/field"))
+
+        def invalidate(self):
+            pass  # Доставка нового снимка в тесте управляется отдельно.
+
+    probe = Probe(clock)
+    ctrl.probe = probe
+    queue = deferred(env)
+    type_text(env, "ghbdtn ")
+    assert queue
+    ctrl.set_compositor_modal(True)
+    drain(queue)
+    assert not env["corrected"]
+    ctrl.schedule = env["default_schedule"]
+    ctrl.on_key(kc.KEY_LEFTSHIFT, 1, 1)
+    assert (1, kc.KEY_LEFTSHIFT) in ctrl.buffer.held_physical()
+    ctrl.on_key(kc.KEY_LEFTSHIFT, 0, 1)
+    assert (1, kc.KEY_LEFTSHIFT) not in ctrl.buffer.held_physical()
+    type_text(env, "ghbdtn ")
+    assert not ctrl.manual_word()
+    ctrl.set_compositor_modal(False)
+    type_text(env, "ghbdtn ")
+    assert not env["corrected"]
+    assert env["backend"].current() == US
+    probe.taken_at = clock()
+    type_text(env, "ghbdtn ")
+    assert env["corrected"] == [("ghbdtn", "привет", False)]

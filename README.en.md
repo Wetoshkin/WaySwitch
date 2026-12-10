@@ -44,10 +44,10 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.6** fixes the skipped first word during rapid typing in
-> Firefox and Firefox ESR on Plasma Wayland. Continuous two-word typing and
-> focus changes were tested on Debian 13. Firefox ESR can still miss a
-> single word typed immediately after focus moves into the field.
+> **Version 1.2.7** fixes layout correction in the DeepSeek Harness editor in
+> Firefox on Plasma Wayland. It includes updated Plasma icons, a setting to pause
+> corrections in selected Hyprland layers, and an Omarchy widget. Firefox can
+> still miss a word typed into a regular field immediately after focus changes.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
@@ -253,6 +253,24 @@ the service waits for access and continues startup automatically when it returns
 Use `wayswitch doctor` and `journalctl --user -u wayswitch -n 30` to diagnose it.
 Missing udev rules or the `uinput` kernel module must be fixed before startup
 can continue.
+
+### Omarchy 4
+
+WaySwitch uses Hyprland IPC. Add `ru` to `kb_layout` in your
+`~/.config/hypr/input.lua`, preserving your other layouts. In the graphical
+session, enable the user service with
+`systemctl --user enable --now wayswitch.service`.
+The [optional Quickshell widget](packaging/omarchy/quickshell/README.md)
+shows the layout, toggles pause and opens preferences.
+
+To suspend corrections in specific system layers, list their exact names
+separated by commas in `[backend].exclude_layers` in
+`~/.config/wayswitch/config.toml`. Use `hyprctl -j layers` to see open layer
+names. The list defaults to empty. When a selected layer closes, WaySwitch
+checks for remaining instances and waits for a fresh focus snapshot.
+The menu, clipboard history and Polkit prompt layers were verified with
+Omarchy 4.5. To protect them, use
+`exclude_layers = "omarchy-menu,omarchy-clipboard,omarchy-polkit"`.
 
 ## Gestures
 

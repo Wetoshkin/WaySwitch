@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.wetoshkin.wayswitch",
+  "name": "WaySwitch",
+  "version": "1.0.0",
+  "author": "Wetoshkin",
+  "description": "Keyboard layout and WaySwitch status",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": { "displayName": "WaySwitch", "defaultSection": "right", "allowMultiple": false }
+}

@@ -217,6 +217,8 @@ class Controller:
         self.lock_confirmation_required = require_lock_confirmation
         self.paused = require_lock_confirmation
         self.locked = False
+        self._compositor_modal = False
+        self._focus_after_modal: float | None = None
         self.busy = False
         self._abort_requested = False
         self._operation_invalidated = False
@@ -398,6 +400,51 @@ class Controller:
         self._pending_after = None
         self._emit_status()
 
+    def set_compositor_modal(self, active: bool) -> None:
+        if active == self._compositor_modal:
+            return
+        self._compositor_modal = active
+        self._focus_after_modal = None if active else self.clock()
+        self._focus_wait_cancel = True
+        if self._focus_waiting:
+            self._focus_wait_boundary = True
+        for code, value, device_id in self._focus_wait_queue:
+            if value == 0:
+                self.buffer.note_release(code, device_id)
+            elif value == 1:
+                self.buffer.note_press(code, device_id)
+        self._focus_wait_queue.clear()
+        self._skip_word = False
+        if self.busy:
+            self._operation_invalidated = self._abort_requested = self._busy_reset = True
+        self.buffer.reset()
+        self._clear_context()
+        self._buffer_focus = self._buffer_owner = self._last_fix = None
+        self._buffer_window = None
+        self._provisional_binding = False
+        self._pending_gesture = self._pending_after = self._word_gesture = None
+        self.gesture.reset()
+        for gesture, _action in self._selection_gestures:
+            gesture.reset()
+        invalidate = getattr(self.probe, "invalidate", None)
+        if invalidate is not None:
+            invalidate()
+        if not active:
+            self._poke_probe()
+        self._emit_status()
+
+    def _compositor_focus_blocked(self) -> bool:
+        if self._compositor_modal:
+            return True
+        if self._focus_after_modal is None:
+            return False
+        snapshot = self._live_snapshot()
+        if (not snapshot.field or snapshot.taken_at < self._focus_after_modal
+                or snapshot.protection(self.clock()) is not False):
+            return True
+        self._focus_after_modal = None
+        return False
+
     def set_caps(self, on: bool) -> None:
         self.buffer.set_caps(on)
 
@@ -434,7 +481,7 @@ class Controller:
         """Ожидание снимка отменяется, как только меняется его источник или режим."""
         return (self.probe is not probe or self._probe_epoch != epoch
                 or self.paused or self.locked or self.screen_locked()
-                or self._focus_wait_cancel)
+                or self._compositor_modal or self._focus_wait_cancel)
 
     def _wake_focus_after_idle(self, *, auto=False):
         """Разбудить уснувший опрос и ограниченно дождаться свежего фокуса.
@@ -520,6 +567,20 @@ class Controller:
         return True
 
     def _on_key(self, code: int, value: int, device_id: int) -> None:
+        if self._compositor_focus_blocked():
+            if value == 0:
+                self.buffer.note_release(code, device_id)
+            elif value == 1:
+                self.buffer.note_press(code, device_id)
+                if self._focus_after_modal is not None:
+                    self._poke_probe()
+                if code == kc.KEY_SPACE or code in kc.RESET_KEYS:
+                    self._skip_word = False
+                elif self.keymap.is_letter_key(code) or code in kc.WORD_EXTRA_KEYS:
+                    self._skip_word = True
+                if self._pause_key == code:
+                    (self.resume if self.paused else self.pause)()
+            return
         if value == 1:
             self._flush_pending_learning(force=code not in kc.SHIFT_KEYS)
         if self.screen_locked() or self.lock_confirmation_required:
@@ -817,6 +878,7 @@ class Controller:
 
     def _auto_allowed(self) -> bool:
         return (self.config.general.auto_correct and not self.paused and not self.locked
+                and not self._compositor_focus_blocked()
                 and getattr(self.backend, "supports_auto", False) and self._groups() is not None)
 
     def _groups(self) -> tuple[int, int] | None:
@@ -867,6 +929,8 @@ class Controller:
 
     def _sync_focus(self, *, initial_binding: bool = False, typing_key: bool = False) -> bool:
         """Сохранять владение буфером, не принимая провал метаданных за смену поля."""
+        if self._compositor_focus_blocked():
+            return False
         snap = self._live_snapshot()
         protection = snap.protection(self.clock())
         guarded = self._focus_guard_active()
@@ -918,6 +982,14 @@ class Controller:
                 and old_field is not None and old_field == snap.field and old_app == app
                 and old_protection is False and protection is False and same_window):
             # Обновление того же поля допустимо и между Backspace и перепечаткой.
+            self._buffer_owner = owner
+            return True
+        # При первой букве Firefox переносит каретку из пустого редактора в абзац.
+        if (self.backend.name == "kde" and is_firefox_app_name(snap.app)
+                and not self.busy and not self._lost_input and old_probe is self.probe
+                and old_field is not None and old_field == snap.focus_owner
+                and old_app == app and same_window
+                and old_protection is False and protection is False):
             self._buffer_owner = owner
             return True
         partial_word = typing_key and bool(self.buffer.current_word()) and not self._lost_input
@@ -1005,7 +1077,10 @@ class Controller:
         return self.config.general.skip_password_fields or bool(self._apps())
 
     def _focus_owner(self, snap) -> tuple:
-        return (self.probe, snap.app, snap.field, snap.app_ids, snap.window)
+        field = snap.field
+        if self.backend.name == "kde" and is_firefox_app_name(snap.app):
+            field = snap.focus_owner or field
+        return (self.probe, snap.app, field, snap.app_ids, snap.window)
 
     def _scope_app(self, snap, owner):
         return (owner[3][0] if not self._focus_guard_active() and owner[3]
@@ -1031,6 +1106,10 @@ class Controller:
 
     def _same_buffer_scope(self, captured, captured_owner) -> bool:
         """Тот же буфер: поколение может вырасти, владелец — только тот же."""
+        if (captured and captured_owner and captured[2] != captured_owner[2]
+                and captured[2] is not None and self._buffer_focus
+                and self._buffer_focus[2] != captured[2]):
+            return False
         if self._focus_guard_active():
             if self._buffer_focus == captured:
                 return True
@@ -1228,7 +1307,7 @@ class Controller:
         # вызовы приходят мимо клавиатурного гейта — в том числе реентрантно
         # из pump() посреди исполняющегося фикса и на экране блокировки.
         return (not (self.busy or self.paused or self.locked or self.screen_locked())
-                and not self._focus_waiting
+                and not self._focus_waiting and not self._compositor_focus_blocked()
                 and self._groups() is not None)
 
     def _ready_for_manual_focus(self) -> bool:
@@ -1639,6 +1718,7 @@ class Controller:
         """
         return (self.probe is not probe or self._probe_epoch != epoch
                 or self.paused or self.locked or self.screen_locked()
+                or self._compositor_focus_blocked()
                 or self._abort_requested or self._operation_invalidated
                 or self._busy_reset)
 
@@ -1923,6 +2003,10 @@ class Controller:
                          and capture_focus[2] is not None and capture_focus[-1] is False
                          and capture_owner is not None
                          and is_firefox_app_name(capture_owner[1]))
+        if firefox_field:
+            refresh = getattr(self.probe, "refresh", None)
+            if refresh is not None:
+                refresh()
         ordered = (self.deferred_native_replacer is not None
                    and not (manual or whole_phrase or span or caps_off)
                    and (not secret or firefox_field)
@@ -1952,11 +2036,13 @@ class Controller:
                     return
                 if not self._sync_focus() or not self._same_buffer_scope(
                         capture_focus, capture_owner):
+                    log.debug("scheduled correction: focus-changed")
                     return
                 if wait_until is not None and self.schedule_later is not None:
                     now = self.clock()
                     deadline = max(wait_until, self._last_key_press + 0.45)
                     if now > deadline or self._pending_gesture:
+                        log.debug("scheduled correction: deadline-or-gesture")
                         return
                     quiet_at = self._last_key_press + quiet_interval
                     if quiet_at > now:
@@ -1977,6 +2063,7 @@ class Controller:
                 if ordered:
                     if (self._context_epoch != capture_epoch
                             or self._last_edit_at != capture_edit):
+                        log.debug("scheduled correction: input-context-changed")
                         return
                     unchanged = self.buffer.phrase() == capture_phrase
                 fix_keys, fix_tail, fix_text = snapshot, tail, text

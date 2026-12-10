@@ -148,3 +148,25 @@ def test_correct_english_names_tech_and_paths_kept(setup, sensitivity, word):
 def test_correct_russian_names_kept(setup, sensitivity, word):
     decision = _decide(setup, sensitivity, word, RU, RU)
     assert decision.action == "keep", (word, decision.reason, decision.target_text)
+
+
+@pytest.mark.parametrize(
+    ("typed", "target"), (("hjak", "рофл"), ("rhby;", "кринж"))
+)
+def test_colloquial_words_in_wrong_layout(setup, typed, target):
+    km, _ = setup
+    det = _det(setup, "normal")
+    keys = _keys(km, typed, US)
+    decision = det.decide(keys, US, RU)
+    assert (decision.action, decision.target_text) == ("fix", target)
+    assert det.decide(keys, US, RU, context=("en", "en")).action == "keep"
+    det.set_personal_words({("en", typed.rstrip(";"))})
+    assert det.decide(keys, US, RU).action == "keep"
+
+
+@pytest.mark.parametrize("typed", ("YT", "GHB", "ghb", "CGC", "cgc", "src/hjak.py", "cgc-123"))
+def test_colloquial_words_preserve_technical_input(setup, typed):
+    km, _ = setup
+    outcome = _det(setup, "normal").decide(
+        _keys(km, typed, US), US, RU, context=("ru", "ru"))
+    assert outcome.action == "keep"
