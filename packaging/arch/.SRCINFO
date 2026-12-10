@@ -20,7 +20,7 @@ pkgbase = wayswitch
 	optdepends = ibus: запасной способ переключения раскладки в GNOME
 	optdepends = pipewire: звук при исправлении (pw-play)
 	backup = etc/xdg/autostart/wayswitch-session.desktop
-	source = wayswitch-1.2.7.tar.gz::https://github.com/Wetoshkin/WaySwitch/archive/86ecef5e904f45a75876451a21cb163e48cde4e2.tar.gz
-	sha256sums = c7f89978347a204137fe696e34432418e98e1001812da47d8ed097da14ef429c
+	source = wayswitch-1.2.7.tar.gz::https://github.com/Wetoshkin/WaySwitch/archive/75ff05ee80140f7dbb73cc8c3e834ec7f6e87554.tar.gz
+	sha256sums = 43ebc68fd86be1b28d2b091e05f621d17d16a93acc77f59c557b203406104b68
 
 pkgname = wayswitch
