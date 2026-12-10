@@ -17,9 +17,9 @@ optdepends=('gnome-shell: расширение для переключения �
 backup=('etc/xdg/autostart/wayswitch-session.desktop')
 install=wayswitch.install
 # Полный коммит исключает зависимость контрольной суммы от самого PKGBUILD в теге.
-_commit=18dfbf5e4b617a8d3d74e4a8e99b4ff5995b891f
+_commit=86ecef5e904f45a75876451a21cb163e48cde4e2
 source=("$pkgname-$pkgver.tar.gz::$url/archive/$_commit.tar.gz")
-sha256sums=('d9cc40726c63a9c7149ba8f827078187b9f64b3199ee7edb84979937d821f39e')
+sha256sums=('c7f89978347a204137fe696e34432418e98e1001812da47d8ed097da14ef429c')
 
 package() {
     cd "WaySwitch-$_commit"
