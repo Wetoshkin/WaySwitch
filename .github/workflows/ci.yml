@@ -189,6 +189,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Кеш закреплённых зависимостей AppImage
+        uses: actions/cache@v4
+        with:
+          path: build/appimage/downloads
+          key: ubuntu-24.04-appimage-amd64-${{ hashFiles('packaging/appimage/dependencies.json') }}
       - name: Инструменты сборки AppImage
         run: sudo apt-get update && sudo apt-get install -y python3 dpkg squashfs-tools xvfb python3-pyatspi scrot
       - name: Сборка .AppImage

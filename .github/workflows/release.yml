@@ -44,6 +44,11 @@ jobs:
           sudo systemctl reload apparmor
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
+      - name: Кеш закреплённых зависимостей AppImage
+        uses: actions/cache@v4
+        with:
+          path: build/appimage/downloads
+          key: ubuntu-24.04-appimage-amd64-${{ hashFiles('packaging/appimage/dependencies.json') }}
       - name: Сборка .flatpak и .AppImage
         run: |
           sudo apt-get install -y python3 dpkg squashfs-tools
