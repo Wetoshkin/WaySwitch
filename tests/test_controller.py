@@ -2287,13 +2287,15 @@ def test_deferred_first_word_precedes_later_word_decision(env):
 
 
 @pytest.mark.parametrize("confirmed", [True, False])
-@pytest.mark.parametrize("initial_focus", ["known", "private", "late"])
+@pytest.mark.parametrize("initial_focus", ["known", "private", "late", "nested"])
 def test_kde_firefox_waits_and_checks_the_whole_queued_span(env, confirmed, initial_focus):
     class FirefoxProbe(FieldProbe):
+        owner = None
+
         def snapshot(self):
             if not self.visible:
                 return FocusSnapshot(generation=1)
-            return super().snapshot()._replace(app="Firefox")
+            return super().snapshot()._replace(app="Firefox", focus_owner=self.owner)
 
     ctrl = env["ctrl"]
     probe = FirefoxProbe(env["clock"])
@@ -2314,6 +2316,9 @@ def test_kde_firefox_waits_and_checks_the_whole_queued_span(env, confirmed, init
     ctrl.schedule_later = lambda delay, run: timers.append((delay, run))
     type_text(env, "g")
     assert probe.visible
+    if initial_focus == "nested":
+        probe.owner = probe.field
+        probe.field = (":1.1", "/paragraph")
     if initial_focus == "private":
         ctrl._buffer_private = True
     type_text(env, "hbdtn vbh ")

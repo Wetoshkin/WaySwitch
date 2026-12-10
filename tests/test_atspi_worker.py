@@ -848,3 +848,40 @@ def test_worker_plain_field_preserves_append_or_cancels_in_owner_thread(app_ids,
         assert set(tree.threads) == set(owner)
     finally:
         worker.close(timeout=1)
+
+
+@pytest.mark.parametrize("change", [None, "focus", "caret", "password", "selection"])
+def test_kde_firefox_verifies_nested_caret_before_keyboard_replacement(change):
+    tree = WorkerTree([])
+    owner = (FIELD[0], "/editor")
+    tree.nodes.update({
+        a11y.ROOT: {"kids": ["app"]},
+        "app": {"name": "Firefox", "kids": ["window"]},
+        "window": {"state": (a11y.ACTIVE,), "kids": [owner]},
+        owner: {"role": 79, "state": (a11y.FOCUSED, a11y.EDITABLE),
+                "interfaces": (a11y.TEXT, a11y.HYPERTEXT), "links": ["link"]},
+        "link": {"range": (0, 1), "object": FIELD},
+    })
+    tree.nodes[FIELD].update(state=(a11y.EDITABLE,), app_name="Firefox")
+    tree.caret = lambda node: 0 if node == owner else len(tree.text)
+    focus = a11y.find_focus(tree, a11y.ROOT)
+    assert focus.field == FIELD
+    def stopped():
+        return False
+
+    stopped.focus_snapshot = lambda: focus._replace(taken_at=time.monotonic())
+
+    def read(node, start, end):
+        if change == "focus":
+            tree.nodes[owner]["state"] = (a11y.EDITABLE,)
+        elif change == "caret":
+            tree.nodes["link"]["range"] = (1, 2)
+        elif change == "password":
+            tree.nodes[owner]["input_type"] = "password"
+        elif change == "selection":
+            tree.selection_count = lambda node: int(node == owner)
+        return tree.text[start:end]
+
+    tree.text_range = read
+    assert editable._keyboard_source_matches(
+        tree, focus, "ghbdtn", stopped, a11y.ShellContext) is (change is None)

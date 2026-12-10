@@ -920,6 +920,14 @@ class Controller:
             # Обновление того же поля допустимо и между Backspace и перепечаткой.
             self._buffer_owner = owner
             return True
+        # При первой букве Firefox переносит каретку из пустого редактора в абзац.
+        if (self.backend.name == "kde" and is_firefox_app_name(snap.app)
+                and not self.busy and not self._lost_input and old_probe is self.probe
+                and old_field is not None and old_field == snap.focus_owner
+                and old_app == app and same_window
+                and old_protection is False and protection is False):
+            self._buffer_owner = owner
+            return True
         partial_word = typing_key and bool(self.buffer.current_word()) and not self._lost_input
         generation_only = (not owner_changed and old_probe is self.probe and partial_word
                            and old_field == snap.field and old_app == app
@@ -1005,7 +1013,10 @@ class Controller:
         return self.config.general.skip_password_fields or bool(self._apps())
 
     def _focus_owner(self, snap) -> tuple:
-        return (self.probe, snap.app, snap.field, snap.app_ids, snap.window)
+        field = snap.field
+        if self.backend.name == "kde" and is_firefox_app_name(snap.app):
+            field = snap.focus_owner or field
+        return (self.probe, snap.app, field, snap.app_ids, snap.window)
 
     def _scope_app(self, snap, owner):
         return (owner[3][0] if not self._focus_guard_active() and owner[3]
@@ -1031,6 +1042,10 @@ class Controller:
 
     def _same_buffer_scope(self, captured, captured_owner) -> bool:
         """Тот же буфер: поколение может вырасти, владелец — только тот же."""
+        if (captured and captured_owner and captured[2] != captured_owner[2]
+                and captured[2] is not None and self._buffer_focus
+                and self._buffer_focus[2] != captured[2]):
+            return False
         if self._focus_guard_active():
             if self._buffer_focus == captured:
                 return True
@@ -1923,6 +1938,10 @@ class Controller:
                          and capture_focus[2] is not None and capture_focus[-1] is False
                          and capture_owner is not None
                          and is_firefox_app_name(capture_owner[1]))
+        if firefox_field:
+            refresh = getattr(self.probe, "refresh", None)
+            if refresh is not None:
+                refresh()
         ordered = (self.deferred_native_replacer is not None
                    and not (manual or whole_phrase or span or caps_off)
                    and (not secret or firefox_field)

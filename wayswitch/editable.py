@@ -187,6 +187,7 @@ def _live_focus(stopped, expected, now):
     checked_at = max(now, time.monotonic())
     taken_at = snapshot.taken_at
     if (snapshot.app != expected.app or snapshot.field != expected.field
+            or snapshot.focus_owner != expected.focus_owner
             or snapshot.password is not False
             or snapshot.generation != expected.generation):
         return None
@@ -511,7 +512,7 @@ def _kde_focus(focus, now) -> bool:
 
 
 def _field_guard(tree, focus, context, stopped, context_provider=None, *, roles=(73, 83),
-                 require_editable=True):
+                 require_editable=True, nested_keyboard=False):
     """Живая проверка фокуса: снимок контроллера + метаданные узла.
 
     Полные обходы a11y.find_focus здесь не повторяются: они занимают ~0,1 с и
@@ -543,8 +544,17 @@ def _field_guard(tree, focus, context, stopped, context_provider=None, *, roles=
             selections = tree.selection_count(node)
             pid = tree.pid(node)
             role = tree.role(node)
-            if not (bool(state) and a11y._state_bit(state, a11y.EDITABLE)
-                    and a11y._state_bit(state, a11y.FOCUSED)):
+            if not state or not a11y._state_bit(state, a11y.EDITABLE):
+                return _ABORT
+            owner = focus.focus_owner if nested_keyboard else None
+            if owner is not None:
+                # Firefox places focus on the editor and the caret in its embedded text.
+                if (owner[0] != node[0] or not a11y._state_bit(tree.state(owner), a11y.FOCUSED)
+                        or tree.selection_count(owner) != 0
+                        or a11y._caret_field(tree, owner, {}, [a11y.MAX_NODES], 0)
+                        != (node, False)):
+                    return _ABORT
+            elif not a11y._state_bit(state, a11y.FOCUSED):
                 return _ABORT
             if (interfaces is None or a11y.TEXT not in interfaces
                     or require_editable and EDITABLE not in interfaces):
@@ -685,7 +695,7 @@ def _keyboard_source_matches(tree, focus, source, stopped, context_provider) -> 
     if context is None:
         return False
     check = _field_guard(tree, focus, context, stopped, context_provider=context_provider,
-                         roles=(61, 73, 79, 83, 85), require_editable=False)
+                         roles=(61, 73, 79, 83, 85), require_editable=False, nested_keyboard=True)
     if check() != _OK:
         return False
     caret = tree.caret(focus.field)

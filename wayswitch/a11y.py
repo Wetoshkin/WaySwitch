@@ -79,6 +79,7 @@ class FocusSnapshot(NamedTuple):
     # Имя активного окна: нужно, чтобы отличить компонент LibreOffice
     # (Writer от Calc) на KDE, где app_ids недоступны.
     window: str | None = None
+    focus_owner: tuple[str, str] | None = None
 
     def age(self, now: float) -> float:
         return max(0.0, now - self.taken_at)
@@ -195,6 +196,11 @@ class AtspiProbe:
         if alive and snap.app and snap.age(self._clock()) < POKE_FRESH_SEC:
             return
         self._ensure_thread()
+        self._wake.set()
+
+    def refresh(self) -> None:
+        """Запросить свежий снимок после изменения дерева в активном редакторе."""
+        self.poke()
         self._wake.set()
 
     def close(self, wait: bool = False) -> None:
@@ -525,8 +531,9 @@ def find_focus(tree, root, focused_pid: int = 0) -> FocusSnapshot:
                     window_name = name if isinstance(name, str) else None
                 except Exception:  # noqa: BLE001 — имя окна лишь уточняет компонент
                     window_name = None
+                owner = node if field[0] != node and not field[1] else None
                 return FocusSnapshot(app_name, field[1], field=field[0],
-                                     window=window_name)
+                                     window=window_name, focus_owner=owner)
             if native_phase:
                 unverified_focus.add(node)
         if depth < MAX_DEPTH:
