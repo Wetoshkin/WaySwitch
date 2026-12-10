@@ -761,6 +761,11 @@ class Detector:
                 if b.score >= sens.floor and b.score >= a.score - 0.5:
                     return fix("dict-frequency", 0.8)
             return keep("dict-a", 1.0)
+        # Внешняя смена раскладки очищает контекст, поэтому допустим и нейтральный ввод.
+        if (b.lang == "ru" and b.valid and b.core.lower() in {"кринж", "рофл"}
+                and len(b.core) >= sens.min_length and context[-1] in (None, b.lang)
+                and not self.is_excluded(b.core)):
+            return fix("dict-colloquial", 0.8)
         short = len(b.core) < sens.min_length
         if b.valid and b.in_dict and not short:
             return fix("dict-b", 1.0)

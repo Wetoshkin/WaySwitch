@@ -115,6 +115,7 @@ class AtspiRequest:
     source: str = ""
     target: str = ""
     shell: bool = False
+    recheck_keys: bool = False
 
 
 class _QueuedItem:
@@ -342,6 +343,7 @@ class AtspiWorker:
                 source=source,
                 target=target,
                 shell=shell,
+                recheck_keys=_recheck_keys,
             )
             token = CancelToken(op_id, req.cancel_epoch, deadline, clock=self._clock)
             item = _QueuedItem(req, token, commit=commit, stopped=stopped)
@@ -550,6 +552,8 @@ class AtspiWorker:
         try:
             if self._kde_firefox(req.focus):
                 # Firefox can acknowledge InsertText without editing the field.
+                log.debug("uinput verification: %s",
+                          "before-first-write" if req.recheck_keys else "before-layout-switch")
                 if editable._keyboard_source_matches(
                         tree, req.focus, req.source, stopped_proxy, self._context_provider):
                     return None

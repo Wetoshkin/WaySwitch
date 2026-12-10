@@ -1971,11 +1971,13 @@ class Controller:
                     return
                 if not self._sync_focus() or not self._same_buffer_scope(
                         capture_focus, capture_owner):
+                    log.debug("scheduled correction: focus-changed")
                     return
                 if wait_until is not None and self.schedule_later is not None:
                     now = self.clock()
                     deadline = max(wait_until, self._last_key_press + 0.45)
                     if now > deadline or self._pending_gesture:
+                        log.debug("scheduled correction: deadline-or-gesture")
                         return
                     quiet_at = self._last_key_press + quiet_interval
                     if quiet_at > now:
@@ -1996,6 +1998,7 @@ class Controller:
                 if ordered:
                     if (self._context_epoch != capture_epoch
                             or self._last_edit_at != capture_edit):
+                        log.debug("scheduled correction: input-context-changed")
                         return
                     unchanged = self.buffer.phrase() == capture_phrase
                 fix_keys, fix_tail, fix_text = snapshot, tail, text
