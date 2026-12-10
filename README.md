@@ -8,6 +8,7 @@
   <img src="https://img.shields.io/badge/COSMIC-1.11-7a8a5e?style=flat-square" alt="COSMIC 1.11">
   <img src="https://img.shields.io/badge/Sway-IPC-7a8a5e?style=flat-square" alt="Sway">
   <img src="https://img.shields.io/badge/Hyprland-IPC-7a8a5e?style=flat-square" alt="Hyprland">
+  <a href="#omarchy-4"><img src="https://img.shields.io/badge/Omarchy-4-7a8a5e?style=flat-square" alt="Omarchy 4"></a>
   <img src="https://img.shields.io/badge/labwc-XKB-7a8a5e?style=flat-square" alt="labwc">
   <img src="https://img.shields.io/badge/Wayfire-XKB-7a8a5e?style=flat-square" alt="Wayfire">
   <br>
@@ -43,7 +44,7 @@
 WaySwitch чинит слово, набранное не в той раскладке (`ghbdtn` вместо
 «привет»), сразу же, на пробеле — без горячих клавиш и без переключения
 раскладки вручную. Работает под Wayland в GNOME (Ubuntu, Fedora), COSMIC, KDE Plasma,
-Sway и Hyprland. Для Xfce, MATE, Budgie и LXQt нужна Wayland-сессия на
+Sway и Hyprland, в том числе в [Omarchy 4](#omarchy-4). Для Xfce, MATE, Budgie и LXQt нужна Wayland-сессия на
 labwc или Wayfire. Условия работы и проверки Umbriel/NixOS —
 в [таблице совместимости](#статус-и-ограничения).
 **X11 и Cinnamon (в том числе стандартный сеанс Linux Mint) не поддерживаются.**
@@ -911,6 +912,7 @@ WaySwitch не меняет `/etc/keyd` автоматически.
 | KDE Plasma 6 | Раскладки через D-Bus KWin; виджет или значок в лотке | Plasma 6.6.6 Wayland в VM: Kate/KWrite, поля Qt/GTK и Konsole |
 | COSMIC | Карта и текущая раскладка от композитора; после запуска и разблокировки нужно явно включить исправление | Живой сеанс COSMIC 1.11 |
 | Sway, Hyprland | IPC композитора; индикатор Waybar | Автотесты; проверка с физической клавиатурой ещё нужна |
+| [Omarchy 4](#omarchy-4) | Hyprland IPC, пауза в выбранных системных слоях и виджет Quickshell | В Omarchy Shell 4.5 проверены меню, история буфера обмена и запрос Polkit |
 | labwc, Wayfire | XKB-конфиг и счётчик сочетания; авторежим включается отдельно | Автотесты; живая проверка ещё нужна |
 | Xfce, MATE, Budgie, LXQt | Только Wayland-сессия на labwc/Wayfire; значок в области уведомлений | Те же ограничения, что у композитора |
 | Umbriel | Нативный IPC, карта раскладки и защита сессии | Живой Wayland-сеанс Ubuntu: ввод, отмена, пароль, блокировка и смена VT |

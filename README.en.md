@@ -8,6 +8,7 @@
   <img src="https://img.shields.io/badge/COSMIC-1.11-7a8a5e?style=flat-square" alt="COSMIC 1.11">
   <img src="https://img.shields.io/badge/Sway-IPC-7a8a5e?style=flat-square" alt="Sway">
   <img src="https://img.shields.io/badge/Hyprland-IPC-7a8a5e?style=flat-square" alt="Hyprland">
+  <a href="#omarchy-4"><img src="https://img.shields.io/badge/Omarchy-4-7a8a5e?style=flat-square" alt="Omarchy 4"></a>
   <img src="https://img.shields.io/badge/labwc-XKB-7a8a5e?style=flat-square" alt="labwc">
   <img src="https://img.shields.io/badge/Wayfire-XKB-7a8a5e?style=flat-square" alt="Wayfire">
   <br>
@@ -32,7 +33,8 @@ See [project status](docs/PROGRESS.md) for completed changes, verification and r
 
 WaySwitch fixes a word typed in the wrong layout (`ghbdtn` instead of
 «привет») right away, on Space — no hotkeys, no manual layout switching. It
-works on Wayland in GNOME, COSMIC, KDE Plasma, Sway and Hyprland. Xfce, MATE,
+works on Wayland in GNOME, COSMIC, KDE Plasma, Sway and Hyprland, including
+[Omarchy 4](#omarchy-4). Xfce, MATE,
 Budgie and LXQt require a Wayland session on labwc or Wayfire. See the
 [compatibility table](#status) for conditions and Umbriel/NixOS validation.
 **X11 and Cinnamon (including the default Linux Mint session) are unsupported.**
@@ -517,6 +519,7 @@ not require it. Selection and native range replacement still depend on AT-SPI.
 | KDE Plasma 6 | KWin D-Bus layouts; widget or tray icon | Plasma 6.6.6 Wayland VM: Kate/KWrite, Qt/GTK fields and Konsole |
 | COSMIC | Compositor keymap and layout; explicitly enable correction after startup and unlocking | Live COSMIC 1.11 session |
 | Sway, Hyprland | Compositor IPC; Waybar indicator | Automated tests; physical keyboard checks still needed |
+| [Omarchy 4](#omarchy-4) | Hyprland IPC, pausing corrections in selected system layers, and a Quickshell widget | Menu, clipboard history and the Polkit prompt verified on Omarchy Shell 4.5 |
 | labwc, Wayfire | XKB configuration and shortcut counter; opt-in automatic mode | Automated tests; live checks still needed |
 | Xfce, MATE, Budgie, LXQt | Wayland sessions on labwc/Wayfire only; tray icon | Same limitations as the compositor |
 | Umbriel | Native IPC, keymap and session protection | Live Ubuntu Wayland session: input, undo, password field, locking and VT changes |
