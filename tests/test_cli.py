@@ -133,3 +133,8 @@ def test_selection_command_handles_bad_status_reply(reply, monkeypatch, capsys):
     assert "недоступно" in captured.out
     assert "Traceback" not in captured.out + captured.err
     assert captured.err == ""
+
+def test_panel_can_subscribe_to_status_without_correction_flashes():
+    args = build_parser().parse_args(["waybar", "--no-flash"])
+    assert args.no_flash
+    assert not build_parser().parse_args(["waybar"]).no_flash

@@ -254,6 +254,24 @@ Use `wayswitch doctor` and `journalctl --user -u wayswitch -n 30` to diagnose it
 Missing udev rules or the `uinput` kernel module must be fixed before startup
 can continue.
 
+### Omarchy 4
+
+WaySwitch uses Hyprland IPC. Add `ru` to `kb_layout` in your
+`~/.config/hypr/input.lua`, preserving your other layouts. In the graphical
+session, enable the user service with
+`systemctl --user enable --now wayswitch.service`.
+The [optional Quickshell widget](packaging/omarchy/quickshell/README.md)
+shows the layout, toggles pause and opens preferences.
+
+To suspend corrections in specific system layers, list their exact names
+separated by commas in `[backend].exclude_layers` in
+`~/.config/wayswitch/config.toml`. Use `hyprctl -j layers` to see open layer
+names. The list defaults to empty. When a selected layer closes, WaySwitch
+checks for remaining instances and waits for a fresh focus snapshot.
+The menu, clipboard history and Polkit prompt layers were verified with
+Omarchy 4.5. To protect them, use
+`exclude_layers = "omarchy-menu,omarchy-clipboard,omarchy-polkit"`.
+
 ## Gestures
 
 | Gesture | Action |

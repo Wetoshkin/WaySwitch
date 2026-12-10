@@ -232,6 +232,10 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
         selection_reader=worker.read_selection,
     )
     backend.on_change(controller.on_layout_changed)
+    watch_layers = getattr(backend, "watch_layers", None)
+    if watch_layers is not None:
+        watch_layers(cfgmod.excluded_layer_names(config.backend.exclude_layers),
+                     controller.set_compositor_modal)
 
     def on_key(code: int, value: int, device_id: int) -> None:
         observe = getattr(backend, "observe_physical", None)
@@ -263,9 +267,13 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
 
     def reload() -> None:
         previous_settle = controller.config.typing.settle_ms
+        previous_layers = controller.config.backend.exclude_layers
         try:
             new_config = cfgmod.load(config_path)
             controller.reload_config(new_config)
+            if watch_layers is not None and new_config.backend.exclude_layers != previous_layers:
+                watch_layers(cfgmod.excluded_layer_names(new_config.backend.exclude_layers),
+                             controller.set_compositor_modal)
             detector.exceptions.clear()
             detector.exceptions.update(cfgmod.load_exceptions())
             try:

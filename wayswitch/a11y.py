@@ -227,6 +227,10 @@ class AtspiProbe:
             self._thread = threading.Thread(target=self._run, name="atspi-probe", daemon=True)
             self._thread.start()
 
+    def invalidate(self) -> None:
+        """Отбросить снимок, в том числе запрос, начатый до смены фокуса."""
+        self._invalidate()
+
     def _invalidate(self) -> None:
         with self._lock:
             self._generation += 1

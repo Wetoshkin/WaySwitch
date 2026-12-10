@@ -2474,3 +2474,39 @@ def test_shortcut_partial_word_is_forgotten_at_new_input_boundary(env, boundary)
     ctrl.on_layout_changed(None, True)
     type_text(env, "ghbdtn ")
     assert ctrl.stats["corrections"] == 1
+
+
+def test_compositor_modal_drops_pending_correction_and_waits_for_a_fresh_field(env):
+    ctrl, clock = env["ctrl"], env["clock"]
+
+    class Probe(SafeProbe):
+        taken_at = 99.0
+
+        def snapshot(self):
+            return FocusSnapshot("editor", False, self.taken_at, field=(":editor", "/field"))
+
+        def invalidate(self):
+            pass  # Доставка нового снимка в тесте управляется отдельно.
+
+    probe = Probe(clock)
+    ctrl.probe = probe
+    queue = deferred(env)
+    type_text(env, "ghbdtn ")
+    assert queue
+    ctrl.set_compositor_modal(True)
+    drain(queue)
+    assert not env["corrected"]
+    ctrl.schedule = env["default_schedule"]
+    ctrl.on_key(kc.KEY_LEFTSHIFT, 1, 1)
+    assert (1, kc.KEY_LEFTSHIFT) in ctrl.buffer.held_physical()
+    ctrl.on_key(kc.KEY_LEFTSHIFT, 0, 1)
+    assert (1, kc.KEY_LEFTSHIFT) not in ctrl.buffer.held_physical()
+    type_text(env, "ghbdtn ")
+    assert not ctrl.manual_word()
+    ctrl.set_compositor_modal(False)
+    type_text(env, "ghbdtn ")
+    assert not env["corrected"]
+    assert env["backend"].current() == US
+    probe.taken_at = clock()
+    type_text(env, "ghbdtn ")
+    assert env["corrected"] == [("ghbdtn", "привет", False)]
