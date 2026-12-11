@@ -489,7 +489,7 @@ def find_focus(tree, root, focused_pid: int = 0) -> FocusSnapshot:
                 return FocusSnapshot()
             if native_phase:
                 hosts = set()
-                for web_root, _, _ in web:
+                for web_root, _depth, _parent in web:
                     ancestor = parents.get(web_root)
                     while ancestor is not None:
                         hosts.add(ancestor)
