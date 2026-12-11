@@ -120,6 +120,26 @@ def typed_text(env):
     return "".join(out)
 
 
+@pytest.mark.parametrize("with_ctrl", [False, True])
+def test_pause_key_corrects_last_word_without_command_modifier(env, with_ctrl):
+    config = Config()
+    config.general.auto_correct = False
+    config.gesture.manual = "pause_key"
+    config.gesture.pause_hotkey = ""
+    env["ctrl"].reload_config(config)
+    type_text(env, "ghbdtn")
+    if with_ctrl:
+        env["ctrl"].on_key(kc.KEY_LEFTCTRL, 1, 1)
+    tap(env, kc.KEY_PAUSE)
+    if with_ctrl:
+        env["ctrl"].on_key(kc.KEY_LEFTCTRL, 0, 1)
+
+    assert typed_text(env) == ("" if with_ctrl else "\b" * 6 + "привет")
+    if not with_ctrl:
+        assert env["backend"].set_calls == [RU]
+    assert not env["ctrl"].buffer.held_physical()
+
+
 def test_auto_fix_on_space(env):
     type_text(env, "ghbdtn ")
     assert env["backend"].set_calls == [RU]

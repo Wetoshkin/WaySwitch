@@ -1366,6 +1366,16 @@ def editable_tree(**field):
     return DictTree(nodes)
 
 
+def test_plasma_keyboard_active_window_does_not_hide_kate():
+    tree = editable_tree()
+    tree.nodes["app"]["name"] = "kate"
+    tree.nodes["root"]["kids"].insert(0, "keyboard")
+    tree.nodes["keyboard"] = {"name": "plasma-keyboard", "kids": ["keyboard-window"]}
+    tree.nodes["keyboard-window"] = {"state": (a11y.ACTIVE,)}
+
+    assert a11y.find_focus(tree, "root") == FocusSnapshot("kate", field="field")
+
+
 @pytest.mark.parametrize("role", [61, 79, 73, 83, 85, 110])
 def test_editable_text_accepts_writer_and_browser_container_roles(role):
     tree = editable_tree(role=role)
