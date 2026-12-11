@@ -64,7 +64,9 @@ HYPERLINK = "org.a11y.atspi.Hyperlink"
 # Оболочки и оконные менеджеры: их узлы at-spi тоже бывают «в фокусе» (панель,
 # обзор), но печатает человек не в них. Иначе при любом окне на экране
 # активной программой оказывалась бы «gnome-shell».
-SHELL_APPS = frozenset({"gnome-shell", "plasmashell", "kwin", "kwin_wayland", "mutter"})
+SHELL_APPS = frozenset({
+    "gnome-shell", "plasmashell", "kwin", "kwin_wayland", "mutter", "plasma-keyboard",
+})
 
 
 class FocusSnapshot(NamedTuple):
