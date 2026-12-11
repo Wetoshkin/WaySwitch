@@ -292,7 +292,7 @@ class StatusNotifier:
             invocation.return_value(GLib.Variant("(a(ia{sv}))", (props,)))
         elif method == "GetProperty":
             item_id, name = params.unpack()
-            for i, _, p in items:
+            for i, _ident, p in items:
                 if i == item_id and name in p:
                     invocation.return_value(GLib.Variant.new_tuple(GLib.Variant("v", p[name])))
                     return
@@ -300,14 +300,14 @@ class StatusNotifier:
         elif method == "Event":
             item_id, event_id, _data, _ts = params.unpack()
             if event_id == "clicked":
-                for i, ident, _ in items:
+                for i, ident, _props in items:
                     if i == item_id:
                         self._activate(ident)
             invocation.return_value(None)
         elif method == "EventGroup":
             for item_id, event_id, _d, _t in params.unpack()[0]:
                 if event_id == "clicked":
-                    for i, ident, _ in items:
+                    for i, ident, _props in items:
                         if i == item_id:
                             self._activate(ident)
             invocation.return_value(GLib.Variant("(ai)", ([],)))

@@ -16,7 +16,9 @@ from wayswitch.actuator import UInputTypist
 log = logging.getLogger("wayswitch")
 INPUT_DIR = "/dev/input"
 KEYBOARD_KEYS = {kc.KEY_A, kc.KEY_Z, kc.KEY_SPACE, kc.KEY_ENTER}
-OPEN_DELAY_MS = 300  # udev успевает выставить права
+OPEN_DELAY_MS = 300
+OPEN_RETRY_DELAY_MS = 1000
+OPEN_RETRIES = 3
 
 
 def classify(name: str, key_caps: set[int], *,
@@ -45,6 +47,7 @@ class DeviceWatcher:
         self._devices: dict[str, tuple] = {}  # путь → (dev, device_id, kind, source_id)
         self._next_id = 1
         self._monitor = None
+        self._pending_opens: dict[str, int] = {}
         self._denied: set[str] = set()  # пути, по которым уже предупредили о нехватке прав
 
     # --- перечисление -------------------------------------------------------------
@@ -61,6 +64,11 @@ class DeviceWatcher:
         self._monitor.connect("changed", self._on_dir_changed)
 
     def stop(self) -> None:
+        from gi.repository import GLib
+
+        for source in self._pending_opens.values():
+            GLib.source_remove(source)
+        self._pending_opens.clear()
         for path in list(self._devices):
             self._close(path)
         if self._monitor is not None:
@@ -81,40 +89,64 @@ class DeviceWatcher:
         for d in delays_sec:
             GLib.timeout_add_seconds(d, lambda: (self.rescan(), False)[1])
 
-    def _on_dir_changed(self, _mon, file, _other, event_type) -> None:
+    def _on_dir_changed(self, monitor, file, _other, event_type) -> None:
         from gi.repository import Gio, GLib
 
+        if monitor is not self._monitor:
+            return
         name = file.get_basename() or ""
         if not name.startswith("event"):
             return
         path = os.path.join(INPUT_DIR, name)
         if event_type == Gio.FileMonitorEvent.CREATED:
-            GLib.timeout_add(OPEN_DELAY_MS, lambda: (self._open(path), False)[1])
+            self._schedule_open(path, OPEN_DELAY_MS, OPEN_RETRIES)
         elif event_type == Gio.FileMonitorEvent.DELETED:
+            source = self._pending_opens.pop(path, None)
+            if source is not None:
+                GLib.source_remove(source)
             self._close(path)
+
+    def _schedule_open(self, path: str, delay_ms: int, retries: int) -> None:
+        from gi.repository import GLib
+
+        if path in self._pending_opens or path in self._devices:
+            return
+
+        def open_device() -> bool:
+            self._pending_opens.pop(path)
+            self._open(path, retries=retries)
+            return False
+
+        self._pending_opens[path] = GLib.timeout_add(delay_ms, open_device)
 
     # --- устройства -----------------------------------------------------------
 
-    def _open(self, path: str) -> None:
+    def _open(self, path: str, *, retries: int = 0) -> None:
         from evdev import InputDevice, ecodes
         from gi.repository import GLib
 
         if path in self._devices:
             return
+        dev = None
         try:
             dev = InputDevice(path)
             capabilities = dev.capabilities()
             caps = set(capabilities.get(ecodes.EV_KEY, []))
-        except PermissionError as e:
+        except OSError as e:
+            if dev is not None:
+                dev.close()
+            if not isinstance(e, PermissionError):
+                log.debug("не открыть %s: %s", path, e)
+                return
             # Нет прав на устройство (не применилось правило udev) — важная
             # причина, по которой демон может остаться без клавиатуры;
             # предупреждаем один раз на путь, а не тонем в debug-логе.
             if path not in self._denied:
                 self._denied.add(path)
                 log.warning("нет доступа к %s: %s (правило udev? см. wayswitch doctor)", path, e)
-            return
-        except OSError as e:
-            log.debug("не открыть %s: %s", path, e)
+            # udev может выдать доступ уже после появления /dev/input/event*.
+            if retries:
+                self._schedule_open(path, OPEN_RETRY_DELAY_MS, retries - 1)
             return
         kind = classify(dev.name, caps, vendor=dev.info.vendor, product=dev.info.product)
         if kind is None:

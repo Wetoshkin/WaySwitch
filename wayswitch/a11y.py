@@ -64,7 +64,9 @@ HYPERLINK = "org.a11y.atspi.Hyperlink"
 # Оболочки и оконные менеджеры: их узлы at-spi тоже бывают «в фокусе» (панель,
 # обзор), но печатает человек не в них. Иначе при любом окне на экране
 # активной программой оказывалась бы «gnome-shell».
-SHELL_APPS = frozenset({"gnome-shell", "plasmashell", "kwin", "kwin_wayland", "mutter"})
+SHELL_APPS = frozenset({
+    "gnome-shell", "plasmashell", "kwin", "kwin_wayland", "mutter", "plasma-keyboard",
+})
 
 
 class FocusSnapshot(NamedTuple):
@@ -487,7 +489,7 @@ def find_focus(tree, root, focused_pid: int = 0) -> FocusSnapshot:
                 return FocusSnapshot()
             if native_phase:
                 hosts = set()
-                for web_root, _, _ in web:
+                for web_root, _depth, _parent in web:
                     ancestor = parents.get(web_root)
                     while ancestor is not None:
                         hosts.add(ancestor)

@@ -1,5 +1,6 @@
 import sys
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -34,6 +35,90 @@ def manager(caps, keys=None):
     return DeviceWatcher(
         lambda *args: keys.append((args, caps[-1])) if keys is not None else None,
         lambda: None, lambda *_args: None, lambda *_args: None, caps.append)
+
+
+@pytest.fixture
+def hotplug(input_api, monkeypatch):
+    timers = {}
+    source_ids = iter(range(10, 100))
+
+    def timeout_add(delay, callback):
+        source = next(source_ids)
+        timers[source] = (delay, callback)
+        return source
+
+    repository = sys.modules["gi.repository"]
+    repository.GLib.timeout_add = timeout_add
+    repository.GLib.source_remove = timers.pop
+    events = SimpleNamespace(CREATED=1, DELETED=2)
+    monitor = Mock()
+    repository.Gio = SimpleNamespace(
+        FileMonitorEvent=events, FileMonitorFlags=SimpleNamespace(NONE=0),
+        File=SimpleNamespace(new_for_path=lambda _path: SimpleNamespace(
+            monitor_directory=lambda *_args: monitor)))
+    reader = manager([])
+    evdev = sys.modules["evdev"]
+    monkeypatch.setattr(evdev, "list_devices", lambda: [], raising=False)
+    keyboard = SimpleNamespace(
+        name="USB Keyboard", fd=5, info=SimpleNamespace(vendor=1, product=1),
+        capabilities=lambda: {input_api.EV_KEY: list(KB)})
+    open_device = Mock(side_effect=[PermissionError(13, "denied"), keyboard])
+    monkeypatch.setattr(evdev, "InputDevice", open_device, raising=False)
+    reader.start()
+    changed = monitor.connect.call_args.args[1]
+    file = SimpleNamespace(get_basename=lambda: "event13")
+
+    def fire_timer():
+        assert len(timers) == 1
+        _, (_, callback) = timers.popitem()
+        assert callback() is False
+
+    return SimpleNamespace(reader=reader, timers=timers, fire=fire_timer, open=open_device,
+                           create=lambda: changed(monitor, file, None, events.CREATED),
+                           delete=lambda: changed(monitor, file, None, events.DELETED))
+
+
+def test_hotplug_retries_transient_permission_denied(hotplug):
+    hotplug.create()
+    hotplug.fire()
+    assert hotplug.reader.devices() == []
+    hotplug.create()
+    assert [delay for delay, _ in hotplug.timers.values()] == [1000]
+    hotplug.fire()
+
+    assert hotplug.open.call_count == 2
+    assert [entry[1:] for entry in hotplug.reader.devices()] == [("USB Keyboard", "keyboard")]
+    assert not hotplug.timers
+
+
+@pytest.mark.parametrize("remove", ["delete", "stop"])
+def test_hotplug_cancels_pending_retry(hotplug, remove):
+    hotplug.create()
+    hotplug.fire()
+    assert hotplug.timers
+    if remove == "delete":
+        hotplug.delete()
+        assert not hotplug.timers
+        hotplug.create()
+        assert [delay for delay, _ in hotplug.timers.values()] == [300]
+        hotplug.fire()
+        assert len(hotplug.reader.devices()) == 1
+    else:
+        hotplug.reader.stop()
+        assert hotplug.open.call_count == 1
+    assert not hotplug.timers
+
+
+@pytest.mark.parametrize("error,attempts", [(PermissionError, 4), (FileNotFoundError, 1)])
+def test_hotplug_open_retries_are_bounded(hotplug, error, attempts):
+    hotplug.open.side_effect = error
+    hotplug.create()
+    for _ in range(attempts):
+        hotplug.fire()
+
+    assert hotplug.open.call_count == attempts
+    assert not hotplug.reader.devices()
+    assert not hotplug.timers
 
 
 @pytest.mark.parametrize("kind", ["keyboard", "pointer"])

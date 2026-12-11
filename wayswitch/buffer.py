@@ -151,6 +151,8 @@ class InputBuffer:
             event = None
         elif self.command_held():
             event = self._reset_event()  # Ctrl+X, Alt+Tab и т. п.
+        elif code == kc.KEY_PAUSE:
+            event = None  # Ручному исправлению нужно слово под кареткой.
         elif code in self._terminators and self._keys:
             # Tab/Enter как конец слова: включается настройкой fix_on_tab /
             # fix_on_enter. По умолчанию выключено — после Tab в терминале и
