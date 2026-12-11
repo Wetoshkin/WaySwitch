@@ -63,6 +63,8 @@ jobs:
         run: sudo apt-get update
       - name: Сборка .deb
         run: bash tools/build_deb.sh
+      - name: Сборка отдельного апплета COSMIC
+        run: bash tools/build_cosmic_deb.sh
       - name: Первая установка через передачу пакетному менеджеру
         run: |
           sudo apt-get install -y dpkg-dev
@@ -95,6 +97,11 @@ jobs:
         with:
           name: wayswitch-deb
           path: dist/*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wayswitch-cosmic-applet-deb
+          path: dist/cosmic/*.deb
+          if-no-files-found: error
 
   rpm:
     needs: test

@@ -1,13 +1,13 @@
-"""COSMIC panel prototype status payloads can be tested without GTK."""
+"""COSMIC panel status and actions can be tested without GTK."""
 
 import runpy
 from pathlib import Path
 
 import pytest
 
-status_text = runpy.run_path(
+APPLET = runpy.run_path(
     str(Path(__file__).resolve().parents[1] / "packaging/cosmic/wayswitch-cosmic-applet")
-)["status_text"]
+)
 
 
 @pytest.mark.parametrize(
@@ -24,4 +24,21 @@ status_text = runpy.run_path(
     ],
 )
 def test_status_text(status, language, expected):
-    assert status_text(status, language) == expected
+    assert APPLET["status_text"](status, language) == expected
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (None, None),
+        ({}, None),
+        ({"paused": True}, None),
+        ({"locked": True, "paused": True}, None),
+        ({"locked": False, "paused": "true"}, None),
+        ({"locked": False, "paused": False}, "Pause"),
+        ({"locked": False, "paused": True, "lock_confirmation_required": True}, "Resume"),
+        ({"locked": False, "paused": True}, "Resume"),
+    ],
+)
+def test_correction_action_requires_known_unlocked_status(status, expected):
+    assert APPLET["correction_action"](status) == expected

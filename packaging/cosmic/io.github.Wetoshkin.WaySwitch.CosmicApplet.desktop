@@ -1,12 +1,12 @@
 [Desktop Entry]
-Name=WaySwitch Status
-Name[ru]=Статус WaySwitch
-Comment=Shows the current WaySwitch status
-Comment[ru]=Показывает текущее состояние WaySwitch
+Name=WaySwitch
+Name[ru]=WaySwitch
+Comment=Shows WaySwitch status and controls correction
+Comment[ru]=Показывает состояние WaySwitch и управляет исправлением
 Type=Application
 Icon=preferences-desktop-keyboard
 Exec=wayswitch-cosmic-applet
 Terminal=false
 NoDisplay=true
-Categories=COSMIC;
+Categories=Utility;COSMIC;
 X-CosmicApplet=true
