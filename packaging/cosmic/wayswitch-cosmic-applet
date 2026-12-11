@@ -1,0 +1,228 @@
+#!/usr/bin/python3 -P
+"""Optional WaySwitch controls for COSMIC Panel."""
+
+import os
+
+BUS_NAME = "io.github.Wetoshkin.WaySwitch"
+INTERFACE = f"{BUS_NAME}.Daemon"
+OBJECT_PATH = "/io/github/Wetoshkin/WaySwitch"
+TEXT = {
+    "en": ("Offline", "Locked", "Confirmation required", "Paused", "Active", "Unavailable"),
+    "ru": ("Нет службы", "Заблокирован", "Подтвердите запуск", "Пауза", "Активен", "Недоступен"),
+}
+ACTIONS = {
+    "en": {"Pause": "Pause", "Resume": "Resume", "settings": "Settings",
+           "failed": "WaySwitch did not complete the request.",
+           "locked": "WaySwitch cannot resume while the screen is locked.",
+           "settings_failed": "Could not open WaySwitch settings."},
+    "ru": {"Pause": "Пауза", "Resume": "Продолжить", "settings": "Настройки",
+           "failed": "WaySwitch не выполнил команду.",
+           "locked": "WaySwitch не может возобновить работу, пока экран заблокирован.",
+           "settings_failed": "Не удалось открыть настройки WaySwitch."},
+}
+
+
+def status_text(status, language):
+    offline, locked, confirmation, paused, active, unavailable = TEXT[language]
+    if status is None:
+        return offline
+    if status.get("locked") is True:
+        return locked
+    if status.get("lock_confirmation_required") is True:
+        return confirmation
+    if status.get("paused") is True:
+        return paused
+    if status.get("active") is True:
+        layout = {"ru": "RU", "latin": "EN"}.get(str(status.get("layout")))
+        return f"{active} · {layout}" if layout else active
+    return unavailable
+
+
+def correction_action(status):
+    if status is None or status.get("locked") is not False:
+        return None
+    paused = status.get("paused")
+    if paused is True:
+        return "Resume"
+    if paused is False:
+        return "Pause"
+    return None
+
+
+def main():
+    if "WAYLAND_SOCKET" not in os.environ:
+        return 1
+
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    Gtk.init()
+    css = Gtk.CssProvider()
+    css.load_from_string("""
+        window { background: transparent; }
+        button {
+            background: #282828; color: white; border-radius: 6px;
+            min-height: 0; padding: 2px 6px;
+        }
+        button:hover { background: #414141; }
+        button:disabled { color: #a6a6a6; }
+        .error { color: white; background: #733326; padding: 2px 6px; }
+    """)
+    Gtk.StyleContext.add_provider_for_display(
+        Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+    )
+    language = "ru" if GLib.get_language_names()[0].split("_")[0].split(".")[0] == "ru" else "en"
+    strings = ACTIONS[language]
+    loop = GLib.MainLoop()
+    expander = Gtk.ToggleButton()
+    correction = Gtk.Button(label=strings["Pause"])
+    settings = Gtk.Button(label=strings["settings"])
+    error_label = Gtk.Label(visible=False)
+    error_label.add_css_class("error")
+    items = Gtk.Box(spacing=4, visible=False)
+    for widget in (correction, settings, error_label):
+        items.append(widget)
+    row = Gtk.Box(spacing=4)
+    row.append(expander)
+    row.append(items)
+    window = Gtk.Window(decorated=False, resizable=False, child=row)
+    window.set_titlebar(Gtk.Box())
+    window.connect("close-request", lambda *_: loop.quit())
+    window.present()
+
+    connection = None
+    owner = None
+    signal_id = 0
+    generation = 0
+    pending = Gio.Cancellable()
+    status = None
+    action_running = False
+
+    def render(value):
+        nonlocal status
+        status = value
+        arrow = "▴" if expander.get_active() else "▾"
+        expander.set_label(f"WS · {status_text(status, language)} {arrow}")
+        action = correction_action(status)
+        correction.set_label(strings[action or "Pause"])
+        correction.set_sensitive(action is not None and not action_running)
+
+    def show_controls(button):
+        items.set_visible(button.get_active())
+        error_label.set_visible(False)
+        render(status)
+
+    def show_error(key):
+        error_label.set_label(strings[key])
+        error_label.set_visible(True)
+
+    def toggle_correction(_widget):
+        nonlocal action_running
+        action = correction_action(status)
+        if action is None or action_running or connection is None:
+            return
+        action_running = True
+        error_label.set_visible(False)
+        render(status)
+        request = pending
+
+        def completed(bus, result):
+            nonlocal action_running
+            try:
+                bus.call_finish(result)
+            except GLib.Error as failure:
+                error = ("locked" if Gio.DBusError.get_remote_error(failure)
+                         == f"{BUS_NAME}.ScreenLocked" else "failed")
+            else:
+                error = None
+            if request.is_cancelled():
+                return
+            action_running = False
+            render(status)
+            if error is not None:
+                show_error(error)
+
+        connection.call(
+            owner, OBJECT_PATH, INTERFACE, action, None, GLib.VariantType.new("()"),
+            Gio.DBusCallFlags.NO_AUTO_START, 2000, request, completed,
+        )
+
+    def open_settings(_widget):
+        error_label.set_visible(False)
+        launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
+        # The settings window belongs to the desktop compositor, not the panel.
+        launcher.unsetenv("WAYLAND_SOCKET")
+        launcher.unsetenv("X_PRIVILEGED_WAYLAND_SOCKET")
+        try:
+            launcher.spawnv(["wayswitch-gui"])
+        except GLib.Error:
+            show_error("settings_failed")
+        else:
+            expander.set_active(False)
+
+    expander.connect("toggled", show_controls)
+    correction.connect("clicked", toggle_correction)
+    settings.connect("clicked", open_settings)
+
+    def vanished(_bus, _name):
+        nonlocal connection, owner, signal_id, generation, action_running
+        generation += 1
+        pending.cancel()
+        if signal_id:
+            connection.signal_unsubscribe(signal_id)
+        connection = None
+        owner = None
+        signal_id = 0
+        action_running = False
+        error_label.set_visible(False)
+        render(None)
+
+    def appeared(bus, name, new_owner):
+        nonlocal connection, owner, signal_id, generation, pending
+        vanished(bus, name)
+        connection = bus
+        owner = new_owner
+        pending = Gio.Cancellable()
+        request_generation = generation
+
+        def changed(_bus, sender, _path, _interface, _signal, params):
+            nonlocal generation
+            if sender == new_owner and not pending_for_owner.is_cancelled():
+                generation += 1
+                render(params.unpack()[0])
+
+        def replied(source, result):
+            try:
+                status, = source.call_finish(result).unpack()
+            except GLib.Error:
+                status = None
+            if generation == request_generation:
+                render(status)
+
+        pending_for_owner = pending
+        signal_id = bus.signal_subscribe(
+            new_owner, INTERFACE, "StatusChanged", OBJECT_PATH, None,
+            Gio.DBusSignalFlags.NONE, changed,
+        )
+        bus.call(
+            new_owner, OBJECT_PATH, INTERFACE, "GetStatus", None, GLib.VariantType.new("(a{sv})"),
+            Gio.DBusCallFlags.NO_AUTO_START, 2000, pending, replied,
+        )
+
+    render(None)
+    watch_id = Gio.bus_watch_name(
+        Gio.BusType.SESSION, BUS_NAME, Gio.BusNameWatcherFlags.NONE, appeared, vanished,
+    )
+    try:
+        loop.run()
+    finally:
+        Gio.bus_unwatch_name(watch_id)
+        vanished(None, BUS_NAME)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

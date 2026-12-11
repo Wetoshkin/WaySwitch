@@ -229,6 +229,10 @@ correction never resumes automatically. Unknown protection state keeps it off;
 `wayswitch doctor` explains recovery. Automatic Caps Lock deactivation is disabled
 because the compositor's compiled keymap does not expose original XKB options.
 
+The optional [WaySwitch applet](packaging/cosmic/README.md) for COSMIC Panel
+can be built from source as a separate `wayswitch-cosmic-applet` package.
+It shows service status and layout, toggles correction, and opens settings.
+
 ### NixOS and Umbriel
 
 A package and system module are provided for NixOS; see the
