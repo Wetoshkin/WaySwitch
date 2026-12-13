@@ -115,6 +115,7 @@ class AtspiRequest:
     source: str = ""
     target: str = ""
     shell: bool = False
+    cursor: int | None = None
     recheck_keys: bool = False
 
 
@@ -298,11 +299,14 @@ class AtspiWorker:
                      stopped: Callable[[], bool],
                      *, timeout: float = DEFAULT_TIMEOUT_SEC,
                      shell: bool = False,
+                     cursor: int | None = None,
                      _recheck_keys: bool = False) -> editable.SpanResult | None:
         """Выполнить нативную замену через постоянный AT-SPI worker."""
         if not isinstance(focus, a11y.FocusSnapshot):
             return editable.SpanResult(editable.ABORTED)
         plain = bool(focus.app and focus.app.casefold() not in editable.KDE_APPS)
+        if cursor is not None and (not plain or editable.is_firefox(focus)):
+            return editable.SpanResult(editable.ABORTED)
         if plain:
             if not editable._plain_field_ready(focus, source, target, stopped):
                 if self._kde_firefox(focus) and focus.protection(self._clock()) is not True:
@@ -343,7 +347,7 @@ class AtspiWorker:
                 source=source,
                 target=target,
                 shell=shell,
-                recheck_keys=_recheck_keys,
+                cursor=cursor, recheck_keys=_recheck_keys,
             )
             token = CancelToken(op_id, req.cancel_epoch, deadline, clock=self._clock)
             item = _QueuedItem(req, token, commit=commit, stopped=stopped)
@@ -570,7 +574,7 @@ class AtspiWorker:
                         result = editable._replace_field_with_tree(
                             tree, req.focus, req.source, req.target,
                             commit_proxy, stopped_proxy, events,
-                            context_provider=self._context_provider)
+                            context_provider=self._context_provider, cursor=req.cursor)
                     if result is None and shell_available:
                         result = editable._replace_shell_with_tree(
                             tree, req.focus, req.source, req.target, commit_proxy,

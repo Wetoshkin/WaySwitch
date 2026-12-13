@@ -686,3 +686,18 @@ Code — MIT. Dictionaries in `wayswitch/data` are built from
 [FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC-BY-SA 4.0.
 
 The CLI (`--help`, `doctor`, `explain` and command messages) uses the same locale as the GUI. English is the fallback for C/POSIX, missing or unknown locales. JSON, command names, decision reasons and `wayswitch version` remain locale independent.
+
+## Snippets (#51)
+
+With autocorrection enabled set `snippets_enabled = true` under `[general]`. Add rules to `~/.config/wayswitch/snippets.toml`.
+
+```toml
+[[snippet]]
+trigger = "thx"
+text = "thanks|!"
+match_case = true
+```
+
+Press Space after thx. The caret lands before ! with a trailing space retained. Use \| in single quotes for a literal pipe. Without a marker the caret follows the space. Triggers are unique ignoring case. Up to 500 rules, 64 KiB total and 512 characters per template. Invalid updates retain previous rules.
+
+Off by default. Requires a verified AT-SPI editable field and a single typeable layout. No clipboard, terminals, passwords or unknown fields. A late failure may leave text or layout changed without a blind retry. Corrected exposes text to session apps. Avoid secrets. Back up config.toml before schema 5 for rollback. Disable via the switch.

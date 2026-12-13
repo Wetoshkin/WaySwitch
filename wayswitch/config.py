@@ -40,6 +40,7 @@ class ConfigSchemaError(ConfigError):
 class General:
     auto_correct: bool = True
     sensitivity: str = "normal"
+    snippets_enabled: bool = False
     short_words_fix: bool = False
     typo_fix: bool = False
     phrase_timeout_sec: float = 8.0
@@ -102,7 +103,7 @@ class Gesture:
 
 OLD_SETTLE_MS = 30  # умолчание до 2.0.0a2
 # Маркер позволяет старым читателям отклонить будущий формат без перезаписи файла.
-CONFIG_SCHEMA = 4
+CONFIG_SCHEMA = 5
 _SCHEMA_SECTION = "meta"
 _SCHEMA_KEY = "schema"
 
