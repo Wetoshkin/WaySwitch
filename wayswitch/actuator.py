@@ -245,8 +245,13 @@ class _Run:
         return True
 
     def switch(self, group: int, timeout: float) -> bool:
-        self.switched = True
         self.backend.set(group)
+        if getattr(self.backend, "needs_layout_ack", False):
+            # После потери фокуса второй переход может затронуть уже другое окно.
+            self.restore_group = None
+            self.switched = True
+            return bool(self.backend.wait_applied(group, timeout))
+        self.switched = True
         if self.fast_switch:
             # Синтетических клавиш не будет (запись через AT-SPI), а KDE-settle
             # нужен только им: физическую печать он не защищает.

@@ -223,6 +223,8 @@ class Preferences:
         what = Adw.PreferencesGroup(title=_("What to correct"))
         self.switches = {}
         for key, title, subtitle in (
+                ("snippets_enabled", _("Expand snippets on Space"),
+                 _("Requires automatic correction and a verified editable field.")),
                 ("short_words_fix", _("Short words (1–2 letters)"),
                  _("May replace abbreviations. Off by default.")),
                 ("typo_fix", _("Fix typos (experimental)"),
@@ -248,6 +250,9 @@ class Preferences:
                 "general", k, r.get_active()))
             self.switches[key] = row
             what.add(row)
+        open_snippets = Gtk.Button(label=_("Open snippets file"), halign=Gtk.Align.START)
+        open_snippets.connect("clicked", self._open_snippets)
+        what.add(open_snippets)
         self.step_guard = StepRow(
             _("Pause after editing text"),
             _("After Backspace, arrows and a manual layout switch"),
@@ -261,6 +266,22 @@ class Preferences:
         page.add(what)
         self._load_correction()
         return page
+
+    def _open_snippets(self, _button):
+        from gi.repository import Gio, GLib
+
+        from wayswitch import snippets
+
+        path = cfgmod.config_dir() / "snippets.toml"
+        try:
+            path.parent.mkdir(exist_ok=True, parents=True)
+            if not path.exists():
+                with path.open("x", encoding="utf8") as f:
+                    f.write("# [[snippet]]\n# trigger = 'thx'\n# text = 'thanks|'\n")
+            Gio.AppInfo.launch_default_for_uri(path.as_uri(), None)
+            snippets.load(path)
+        except (OSError, ValueError, GLib.Error):
+            self.toast(_("Check the snippets file and its permissions."))
 
     def _load_correction(self) -> None:
         c = self.cfg
