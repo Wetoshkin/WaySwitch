@@ -1683,6 +1683,15 @@ msgstr "установить доступное обновление через 
 msgid "Check the result: select a single line in a regular editable field."
 msgstr "Проверьте результат: нужно выделение в одну строку в обычном редактируемом поле."
 
+msgid "Text goes only to subscribers. Older clients will not receive corrections."
+msgstr "Текст получают только подписчики. Старые клиенты не получат исправления."
+
+msgid "Correction history unavailable. Reopen the window to retry."
+msgstr "История исправлений недоступна. Повторите попытку, открыв окно заново."
+
+msgid "Corrected without a text preview"
+msgstr "Исправлено без показа текста"
+
 msgid "corrected"
 msgstr "исправлено"
 
@@ -2391,12 +2400,3 @@ msgstr "AT-SPI отключён (IsEnabled=false); перезапустите Wa
 
 msgid "omit corrected words"
 msgstr "не показывать исправленные слова"
-
-msgid "Text goes only to subscribers. Older clients will not receive corrections."
-msgstr "Текст получают только подписчики. Старые клиенты не получат исправления."
-
-msgid "Correction history unavailable. Reopen the window to retry."
-msgstr "История исправлений недоступна. Повторите попытку, открыв окно заново."
-
-msgid "Corrected without a text preview"
-msgstr "Исправлено без показа текста"

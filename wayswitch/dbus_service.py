@@ -72,11 +72,11 @@ class DaemonService:
         from gi.repository import Gio
 
         self._conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        node = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION_XML)
+        self._conn.register_object(OBJECT_PATH, node.interfaces[0], self._on_call, None, None)
         self._conn.signal_subscribe(
             "org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged",
             "/org/freedesktop/DBus", None, Gio.DBusSignalFlags.NONE, self._owner_changed)
-        node = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION_XML)
-        self._conn.register_object(OBJECT_PATH, node.interfaces[0], self._on_call, None, None)
         # name_acquired_closure=None, name_lost_closure=self._on_name_lost —
         # последний срабатывает и когда имя вообще не удалось занять (уже
         # запущен другой экземпляр демона), не только при потере владения.
@@ -100,16 +100,7 @@ class DaemonService:
         from gi.repository import GLib
 
         c = self.controller
-        if method == "SubscribeCorrectedDetail":
-            accepted = bool(_sender and _sender.startswith(":") and
-                            (_sender in self._subscribers or len(self._subscribers) < 16))
-            if accepted:
-                self._subscribers.add(_sender)
-            invocation.return_value(GLib.Variant("(b)", (accepted,)))
-        elif method == "UnsubscribeCorrectedDetail":
-            self._subscribers.discard(_sender)
-            invocation.return_value(None)
-        elif method == "Pause":
+        if method == "Pause":
             c.pause()
             invocation.return_value(None)
         elif method == "Resume":
@@ -136,6 +127,15 @@ class DaemonService:
             target, = params.unpack()
             invocation.return_value(GLib.Variant(
                 "(b)", (c.transform_selection("mixed", target=target),)))
+        elif method == "SubscribeCorrectedDetail":
+            accepted = bool(_sender and _sender.startswith(":") and
+                            (_sender in self._subscribers or len(self._subscribers) < 16))
+            if accepted:
+                self._subscribers.add(_sender)
+            invocation.return_value(GLib.Variant("(b)", (accepted,)))
+        elif method == "UnsubscribeCorrectedDetail":
+            self._subscribers.discard(_sender)
+            invocation.return_value(None)
         elif method == "Reload":
             self.on_reload()
             invocation.return_value(None)
