@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/Budgie-Wayland-7a8a5e?style=flat-square" alt="Budgie через labwc/Wayfire">
   <img src="https://img.shields.io/badge/LXQt-Wayland-7a8a5e?style=flat-square" alt="LXQt через labwc/Wayfire">
   <a href="#статус-и-ограничения"><img src="https://img.shields.io/badge/Umbriel-IPC-7a8a5e?style=flat-square" alt="Umbriel — нативный IPC"></a>
-  <a href="#статус-и-ограничения"><img src="https://img.shields.io/badge/NixOS-build_tested-c67139?style=flat-square" alt="NixOS — сборка проверена, графический сеанс не проверен"></a>
+  <a href="#статус-и-ограничения"><img src="https://img.shields.io/badge/NixOS-Umbriel_tested-467a56?style=flat-square" alt="NixOS — проверено с Umbriel 1.0.0"></a>
   <img src="https://img.shields.io/badge/Wayland-✓-7a8a5e?style=flat-square" alt="Wayland">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4a4540?style=flat-square" alt="MIT"></a>
 </p>
@@ -925,8 +925,8 @@ WaySwitch не меняет `/etc/keyd` автоматически.
 | Umbriel | Нативный IPC, карта раскладки и защита сессии | Живой Wayland-сеанс Ubuntu: ввод, отмена, пароль, блокировка и смена VT |
 
 **NixOS.** [Пакет и системный модуль](docs/nixos.md) входят в проект; сборка
-и проверки зависимостей на Linux прошли. Живой графический сеанс NixOS
-пока не проверен. Для исправления нужна пара ru/en; дополнительные раскладки
+и проверки зависимостей на Linux прошли. В NixOS 27.05pre с Umbriel 1.0.0
+проверены замены ru ↔ en в GTK4 и защита парольного поля. Для исправления нужна пара ru/en; дополнительные раскладки
 разрешены, при их выборе текст не меняется.
 
 X11, Cinnamon и отдельные RDP-сеансы не поддерживаются.

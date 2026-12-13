@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/Budgie-Wayland-7a8a5e?style=flat-square" alt="Budgie through labwc/Wayfire">
   <img src="https://img.shields.io/badge/LXQt-Wayland-7a8a5e?style=flat-square" alt="LXQt through labwc/Wayfire">
   <a href="#status"><img src="https://img.shields.io/badge/Umbriel-IPC-7a8a5e?style=flat-square" alt="Umbriel — native IPC"></a>
-  <a href="#status"><img src="https://img.shields.io/badge/NixOS-build_tested-c67139?style=flat-square" alt="NixOS — build tested, graphical session untested"></a>
+  <a href="#status"><img src="https://img.shields.io/badge/NixOS-Umbriel_tested-467a56?style=flat-square" alt="NixOS — tested with Umbriel 1.0.0"></a>
   <img src="https://img.shields.io/badge/Wayland-✓-7a8a5e?style=flat-square" alt="Wayland">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4a4540?style=flat-square" alt="MIT"></a>
 </p>
@@ -532,8 +532,8 @@ not require it. Selection and native range replacement still depend on AT-SPI.
 | Umbriel | Native IPC, keymap and session protection | Live Ubuntu Wayland session: input, undo, password field, locking and VT changes |
 
 **NixOS.** The [package and system module](docs/nixos.md) are included.
-The Linux build and dependency checks passed; a live NixOS graphical session
-has not been tested. A ru/en pair is required; additional layouts are allowed
+On NixOS 27.05pre with Umbriel 1.0.0, GTK4 corrections worked in both
+directions and the password field remained protected. A ru/en pair is required; additional layouts are allowed
 and text is left alone while they are selected.
 
 X11, Cinnamon and separate RDP sessions are unsupported.
