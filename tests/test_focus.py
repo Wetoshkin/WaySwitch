@@ -1366,6 +1366,45 @@ def editable_tree(**field):
     return DictTree(nodes)
 
 
+def test_kwin_hint_requires_active_window_and_ignores_stale_focus():
+    tree = editable_tree()
+    tree.nodes["window"]["state"] = ()
+    assert a11y.find_focus(tree, "root", hint_pid=123) == FocusSnapshot()
+    tree.nodes["root"]["kids"].append("other")
+    tree.nodes["other"] = dict(name="Other", pid=456, kids=["active"])
+    tree.nodes["active"] = dict(state=(a11y.ACTIVE,), kids=["new"])
+    tree.nodes["new"] = tree.nodes["field"].copy()
+    assert a11y.find_focus(tree, "root", hint_pid=123).field == "new"
+    assert a11y.find_focus(tree, "root", hint_pid=456).field == "new"
+
+
+def test_kwin_sender_restart_order_expiry_and_invalid_activation():
+    clock = Clock()
+    probe = a11y.AtspiProbe(clock=clock, query=lambda: FocusSnapshot())
+    probe.kwin_owner(":1")
+    report = probe.report_window
+    assert not report(":1", 1, "1", "42", "App")
+    assert not report(":2", "1", "1", "42", "App")
+    assert report(":1", "1", "1", "42", "App")
+    assert probe.hint_pid() == 42
+    assert not report(":1", "1", "1", "43", "App")
+    assert report(":1", "2", "1", "44", "")
+    assert not report(":1", "1", "2", "42", "App")
+    assert probe.hint_pid() == 44
+    clock.now += 2
+    assert not probe.hint_pid()
+    assert report(":1", "2", "2", "123", "")
+    assert not report(":1", "2", "3", "-1", "")
+    assert not probe.hint_pid()
+    assert report(":1", "2", "4", "123", "")
+    probe.kwin_owner(":2")
+    assert not probe.hint_pid()
+    assert not report(":1", "2", "5", "123", "")
+    assert report(":2", "1", "1", "8", "App")
+    assert report(":2", "1", "2", "0", "")
+    assert not probe.hint_pid()
+
+
 def test_plasma_keyboard_active_window_does_not_hide_kate():
     tree = editable_tree()
     tree.nodes["app"]["name"] = "kate"

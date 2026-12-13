@@ -309,7 +309,7 @@ def _prepare_anchor(tree, focus, source, stopped):
 
 
 def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
-                     anchor=None) -> SpanResult:
+                     anchor=None, cursor=None) -> SpanResult:
     attempted = False
     try:
         node = focus.field
@@ -437,6 +437,12 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
             first = len(events)
         if not append_only():
             return SpanResult("aborted")
+        if cursor is not None and (
+                not 0 <= cursor <= len(target) or case_changed or _physical_count(stopped) != 0
+                or tree.selection_count(node) != 0 or tree.caret(node) != caret
+                or not tree.set_caret(node, caret) or tree.caret(node) != caret
+                or read(start, caret) != source or not safe()):
+            return SpanResult("aborted")
         if commit() is False:
             return SpanResult("aborted")
         attempted = True
@@ -463,6 +469,12 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
         if read(start, start + len(target)) != target:
             return SpanResult("failed", True)
         if not confirmed(second, combined, target, "delete", len(source), delete_count):
+            return SpanResult("failed", True)
+        if cursor is not None and (
+                not safe() or _physical_count(stopped) != 0 or tree.selection_count(node) != 0
+                or tree.caret(node) != start + len(target)
+                or not tree.set_caret(node, start + cursor)
+                or tree.caret(node) != start + cursor or not safe()):
             return SpanResult("failed", True)
         return SpanResult("done", True, source if case_changed else None,
                           target if case_changed else None)
@@ -726,7 +738,7 @@ def _keyboard_source_matches(tree, focus, source, stopped, context_provider) -> 
 
 
 def _replace_field_with_tree(tree, focus, source, target, commit, stopped, events,
-                             *, context_provider=None):
+                             *, context_provider=None, cursor=None):
     if not _plain_field_ready(focus, source, target, stopped):
         return None
     interfaces = tree.interfaces(focus.field)
@@ -747,7 +759,7 @@ def _replace_field_with_tree(tree, focus, source, target, commit, stopped, event
     if anchor is None:
         return SpanResult("aborted")
     return _replace_checked(tree, focus, source, target, commit, stopped, events,
-                            lambda: check() == _OK, anchor=anchor)
+                            lambda: check() == _OK, anchor=anchor, cursor=cursor)
 
 
 def _try_replace_field(focus, source, target, commit, stopped):
