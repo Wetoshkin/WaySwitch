@@ -13,7 +13,14 @@ D-Bus. Нужны COSMIC Panel, Python 3, PyGObject и GTK 4.12 или нове�
 
 ## Debian / Ubuntu
 
-Build and install the separate package from the repository root.
+Download the separate DEB from GitHub Releases or build it from source.
+Скачайте отдельный пакет из выпуска или соберите его из исходников.
+
+```sh
+sudo apt install ./wayswitch-cosmic-applet_*_all.deb
+```
+
+To build from source, run these commands from the repository root.
 Соберите и установите отдельный пакет из корня репозитория.
 
 ```sh

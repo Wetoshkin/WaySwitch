@@ -80,6 +80,8 @@ def test_release_workflow_uses_the_tag_notes_and_keeps_package_checks():
                     "bash tools/build_flatpak.sh build/flatpak",
                     "python3 tools/build_appimage.py build/appimage"):
         assert command in workflow, command
+    assert "bash tools/build_cosmic_deb.sh" in workflow
+    assert "mv dist/cosmic/wayswitch-cosmic-applet_*.deb dist/" in workflow
     assert "sha256sum *.deb *.rpm" in workflow
     assert "sha256sum --check SHA256SUMS" in workflow
 

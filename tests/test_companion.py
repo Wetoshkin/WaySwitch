@@ -84,7 +84,25 @@ def test_existing_installation_keeps_its_source():
     )
     assert info.installed == "1.1.3" and not info.automatic
     assert info.command == "/usr/bin/wayswitch update --install"
-    assert calls == [["/usr/bin/wayswitch", "version"]]
+    assert calls == [["/usr/bin/wayswitch", "version"],
+                     ["/usr/bin/systemctl", "--user", "show", "wayswitch.service",
+                      "--property=ActiveState", "--value"]]
+
+
+@pytest.mark.parametrize("state", ["active", "inactive", "failed", "activating", "unknown"])
+def test_matching_native_shows_service_state_and_doctor(state, en_locale):
+    def run(argv):
+        if argv == ["/usr/bin/wayswitch", "version"]:
+            return subprocess.CompletedProcess(argv, 0, "wayswitch 1.1.4", "")
+        assert argv[1:3] == ["--user", "show"]
+        if state == "unknown":
+            return subprocess.CompletedProcess(argv, 1, "inactive", "")
+        return subprocess.CompletedProcess(argv, 0, state, "")
+
+    info = companion.check("1.1.4", env={}, os_release={"ID": "arch"}, atomic=False,
+                           which=lambda name: "/usr/bin/" + name, run=run)
+    assert not info.automatic and info.command == "/usr/bin/wayswitch doctor"
+    assert f"User service: {state}" in info.message
 
 
 def test_missing_package_manager_does_not_run_queries():

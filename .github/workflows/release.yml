@@ -36,6 +36,8 @@ jobs:
           sudo apt-get install -y rpm libarchive-tools
           bash tools/build_deb.sh
           bash tools/build_rpm.sh
+          bash tools/build_cosmic_deb.sh
+          mv dist/cosmic/wayswitch-cosmic-applet_*.deb dist/
       - name: Flatpak и GNOME SDK 50
         run: |
           sudo apt-get install -y flatpak flatpak-builder
