@@ -58,6 +58,8 @@ install -Dm644 "$ROOT/packaging/wayswitch-session.desktop"     "$DEST/etc/xdg/au
 # Виджет для системного лотка KDE Plasma 6.
 install -d "$DEST/usr/share/plasma/plasmoids"
 cp -r "$ROOT/packaging/kde/io.github.Wetoshkin.wayswitch" "$DEST/usr/share/plasma/plasmoids/"
+mkdir -p "$DEST/usr/share/kwin/scripts"
+cp -r "$ROOT/packaging/kde-kwin/wayswitch" "$DEST/usr/share/kwin/scripts/"
 
 install -Dm644 "$ROOT/packaging/io.github.Wetoshkin.WaySwitch.Settings.desktop" \
     "$DEST/usr/share/applications/io.github.Wetoshkin.WaySwitch.Settings.desktop"
