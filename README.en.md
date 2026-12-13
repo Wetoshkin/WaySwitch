@@ -253,6 +253,13 @@ are invisible, and automatic correction requires explicit `backend.track_hotkey`
 Additional layouts need ordinary cyclic XKB shortcuts such as
 `grp:alt_shift_toggle`; ambiguous bidirectional shortcuts leave the service passive.
 
+### Virtual machine keyboards
+
+Run WaySwitch inside the guest. Check `journalctl --user -u wayswitch -n 30`
+for a guest keyboard such as QEMU's AT Translated Set 2 keyboard. A keyboard
+listed there cannot supply events injected directly into the compositor
+without evdev. Do not broaden device permissions.
+
 ### Remote desktop (RDP)
 
 WaySwitch reads keyboard devices belonging to the local session. Separate RDP
@@ -280,6 +287,16 @@ checks for remaining instances and waits for a fresh focus snapshot.
 The menu, clipboard history and Polkit prompt layers were verified with
 Omarchy 4.5. To protect them, use
 `exclude_layers = "omarchy-menu,omarchy-clipboard,omarchy-polkit"`.
+
+### Optional KWin script for Plasma 6
+
+Enable WaySwitch in System Settings → KWin Scripts. The script sends the
+application class and process ID directly to the daemon on activation.
+It does not read titles or text. For 1.5 seconds the daemon checks that
+application first. AT-SPI must still confirm the active window and field.
+Disable the script to use the ordinary search. For a source checkout,
+install with `kpackagetool6 --type KWin/Script -i packaging/kde-kwin/wayswitch`.
+Remove that user copy with `kpackagetool6 --type KWin/Script -r wayswitch`.
 
 ## Gestures
 
@@ -679,3 +696,41 @@ Code — MIT. Dictionaries in `wayswitch/data` are built from
 [FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC-BY-SA 4.0.
 
 The CLI (`--help`, `doctor`, `explain` and command messages) uses the same locale as the GUI. English is the fallback for C/POSIX, missing or unknown locales. JSON, command names, decision reasons and `wayswitch version` remain locale independent.
+
+## Experimental GNOME layout confirmation
+
+Log out and back in after updating the extension. Run a single daemon with `WAYSWITCH_LAYOUT_ACK=1` to test. Where supported, it checks the XKB source and Shell keyboard state before typing and retains the settling delay. Client delivery is unconfirmed. Timeout or focus loss aborts the correction and may leave the layout changed. Remove the variable and restart the daemon to revert.
+
+## Capitalization and lists
+
+WaySwitch does not continue lists on Enter or capitalize sentences. Code editors may expose the same text role and newline as prose editors. Inserting a marker could modify code.
+
+## Who sees corrections
+
+By default in 1.x the daemon broadcasts both strings in `Corrected(original, fixed, manual)` over the D-Bus session bus. Any process with access to this signal can read corrections including entire phrases. Password and unconfirmed focus suppress the signal. Secrets typed into ordinary fields are still at risk.
+
+GTK keeps history in process memory, including while hidden in the tray. `wayswitch waybar --no-flash` hides the panel preview only. Pause before sensitive input and avoid manual corrections. To disable text broadcasts update the daemon and clients together and add the following section to config.toml.
+
+```toml
+[privacy]
+corrected_text = "detail_only"
+```
+
+Verify with `wayswitch status --json`. Older clients stop receiving corrections. Waybar only shows that a correction happened. GTK subscribes to directed CorrectedDetail. CorrectedMetaV2 broadcasts only the manual flag. Any client with bus access can subscribe, including other processes running as the same user. Subscription does not establish trust.
+
+Set `corrected_text = "legacy"` to revert. Failed reloads keep the current mode. Removing the file or section before startup restores the default. Back up settings before upgrading to schema 5.
+
+## Snippets (#51)
+
+With autocorrection enabled set `snippets_enabled = true` under `[general]`. Add rules to `~/.config/wayswitch/snippets.toml`.
+
+```toml
+[[snippet]]
+trigger = "thx"
+text = "thanks|!"
+match_case = true
+```
+
+Press Space after thx. The caret lands before ! with a trailing space retained. Use \| in single quotes for a literal pipe. Without a marker the caret follows the space. Triggers are unique ignoring case. Up to 500 rules, 64 KiB total and 512 characters per template. Invalid updates retain previous rules.
+
+Off by default. Requires a verified AT-SPI editable field and a single typeable layout. No clipboard, terminals, passwords or unknown fields. A late failure may leave text or layout changed without a blind retry. In `legacy`, `Corrected` broadcasts expanded text. In `detail_only`, subscribers receive it. Avoid secrets. Back up config.toml before schema 5 for rollback. Disable via the switch.
