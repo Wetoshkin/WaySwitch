@@ -74,12 +74,24 @@ def check(gui: str, *, env=None, os_release=None, run=updater.run_command,
         result = run([native, "version"])
         version = result.stdout.strip().removeprefix("wayswitch ") if not result.returncode else ""
         version = version if updater.VERSION.fullmatch(version) else ""
+        state = _("unknown")
+        systemctl = which("systemctl")
+        if systemctl:
+            result = run([systemctl, "--user", "show", "wayswitch.service",
+                          "--property=ActiveState", "--value"])
+            value = result.stdout.strip()
+            if not result.returncode and re.fullmatch(r"[a-z-]{1,32}", value):
+                state = value
+        status = _("User service: {state}").format(state=state)
+        if compatible(version, gui):
+            message = _("Versions match. Run wayswitch doctor to check the setup.")
+            command = [native, "doctor"]
+        else:
+            message = _("The native version differs or could not be verified. "
+                        "Use matching versions from their original sources.")
+            command = [native, "update", "--install"]
         return Package(distro, manager, installed=version or _("unknown"),
-                       command=shlex.join([native, "update", "--install"]), message=_(
-                           "A native installation already exists. Keep its original source: "
-                           "update it with its package manager or wayswitch update --install. "
-                           "Older services may not support that command. GUI and native "
-                           "versions must match before using this installation assistant."))
+                       command=shlex.join(command), message=status + "\n" + message)
     executable = "apt-get" if manager in {"apt", "apt-rpm"} else manager
     if not executable or not which(executable):
         return Package(distro, manager, message=_(
