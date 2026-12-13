@@ -55,6 +55,9 @@ def waybar_payload(status: dict | None, flash: Flash | None = None) -> dict:
     if status.get("paused"):
         return {"text": layout, "tooltip": tooltip(status), "class": "paused",
                 "alt": "paused"}
+    if flash and (flash.kind == "meta" or status.get("corrected_text") == "detail_only"):
+        return {"text": _("corrected"), "tooltip": _("Corrected without a text preview"),
+                "class": "fixed", "alt": "fixed"}
     if flash is not None and flash.kind == "fixed":
         return {"text": f"{flash.original} → {flash.fixed}", "tooltip": tooltip(status),
                 "class": "fixed", "alt": "fixed"}
