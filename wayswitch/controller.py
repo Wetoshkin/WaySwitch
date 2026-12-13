@@ -390,7 +390,8 @@ class Controller:
             self._abort_requested = True  # ничего не печатать на экране блокировки
         if self.busy:
             self._busy_reset = True
-        self._skip_word = False
+        if on:
+            self._skip_word = False
         self.buffer.reset()
         self._clear_context()
         self._buffer_owner = None
@@ -567,6 +568,13 @@ class Controller:
         self._buffer_window = snap.window
         return True
 
+    def _note_blocked_key(self, code: int) -> None:
+        # Первые буквы могут прийти до сигнала разблокировки. Не исправляем обрывок.
+        if code == kc.KEY_SPACE or code in kc.RESET_KEYS:
+            self._skip_word = False
+        elif self.keymap.is_letter_key(code) or code in kc.WORD_EXTRA_KEYS:
+            self._skip_word = True
+
     def _on_key(self, code: int, value: int, device_id: int) -> None:
         if self._compositor_focus_blocked():
             if value == 0:
@@ -575,20 +583,19 @@ class Controller:
                 self.buffer.note_press(code, device_id)
                 if self._focus_after_modal is not None:
                     self._poke_probe()
-                if code == kc.KEY_SPACE or code in kc.RESET_KEYS:
-                    self._skip_word = False
-                elif self.keymap.is_letter_key(code) or code in kc.WORD_EXTRA_KEYS:
-                    self._skip_word = True
+                self._note_blocked_key(code)
                 if self._pause_key == code:
                     (self.resume if self.paused else self.pause)()
             return
         if value == 1:
             self._flush_pending_learning(force=code not in kc.SHIFT_KEYS)
-        if self.screen_locked() or self.lock_confirmation_required:
+        if self.screen_locked() or self.locked or self.lock_confirmation_required:
             if value == 0:
                 self.buffer.note_release(code, device_id)
             elif value == 1 and code in kc.MODIFIER_KEYS:
                 self.buffer.note_press(code, device_id)
+            elif value == 1:
+                self._note_blocked_key(code)
             return
         now = self.clock()
         if value in (1, 2):

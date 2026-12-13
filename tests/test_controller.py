@@ -2534,3 +2534,27 @@ def test_compositor_modal_drops_pending_correction_and_waits_for_a_fresh_field(e
     assert statuses[-1]["active"]
     type_text(env, "ghbdtn ")
     assert env["corrected"] == [("ghbdtn", "привет", False)]
+
+
+def test_unlock_mid_word_never_corrects_only_the_suffix(env):
+    ctrl = env["ctrl"]
+    ctrl.set_locked(True)
+    type_text(env, "a")
+    assert not ctrl.buffer.current_word()
+    ctrl.set_locked(False)
+    type_text(env, "ghbdtn ")
+    assert not env["typist"].taps()
+    type_text(env, "ghbdtn ")
+    assert ctrl.stats["corrections"] == 1
+
+
+@pytest.mark.parametrize("boundary", [kc.KEY_SPACE, kc.KEY_ENTER])
+def test_word_finished_while_locked_does_not_suppress_first_new_word(env, boundary):
+    ctrl = env["ctrl"]
+    ctrl.screen_locked = lambda: ctrl.locked
+    ctrl.set_locked(True)
+    type_text(env, "a")
+    tap(env, boundary)
+    ctrl.set_locked(False)
+    type_text(env, "ghbdtn ")
+    assert ctrl.stats["corrections"] == 1
