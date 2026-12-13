@@ -205,6 +205,8 @@ echo "== Виджет для лотка KDE Plasma"
 rm -rf /usr/local/share/plasma/plasmoids/io.github.Wetoshkin.wayswitch
 mkdir -p /usr/local/share/plasma/plasmoids
 cp -r "$SRC/packaging/kde/io.github.Wetoshkin.wayswitch" /usr/local/share/plasma/plasmoids/
+mkdir -p "/usr/local/share/kwin/scripts"
+cp -r "$SRC/packaging/kde-kwin/wayswitch" "/usr/local/share/kwin/scripts/"
 
 echo "== systemd user-сервис для $SUDO_USER"
 UNIT_DIR="$USER_HOME/.config/systemd/user"

@@ -13,6 +13,11 @@ INTERFACE = "io.github.Wetoshkin.WaySwitch.Daemon"
 INTROSPECTION_XML = f"""
 <node>
   <interface name="{INTERFACE}">
+    <method name="ReportActiveWindow">
+      <arg type="s" name="epoch" direction="in"/><arg type="s" name="serial" direction="in"/>
+      <arg type="s" name="pid" direction="in"/><arg type="s" name="app" direction="in"/>
+      <arg type="b" name="accepted" direction="out"/>
+    </method>
     <method name="Pause"/>
     <method name="Resume"/>
     <method name="FixLastWord"><arg type="b" name="ok" direction="out"/></method>
@@ -65,6 +70,12 @@ class DaemonService:
         from gi.repository import Gio
 
         self._conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        if self.controller.backend.name == "kde":
+            probe = self.controller.probe
+            Gio.bus_watch_name_on_connection(
+                self._conn, "org.kde.KWin", Gio.BusNameWatcherFlags.NONE,
+                lambda bus, name, owner: probe.kwin_owner(owner),
+                lambda bus, name: probe.kwin_owner(None))
         node = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION_XML)
         self._conn.register_object(OBJECT_PATH, node.interfaces[0], self._on_call, None, None)
         # name_acquired_closure=None, name_lost_closure=self._on_name_lost —
@@ -84,7 +95,10 @@ class DaemonService:
         from gi.repository import GLib
 
         c = self.controller
-        if method == "Pause":
+        if method == "ReportActiveWindow":
+            accepted = c.backend.name == "kde" and c.probe.report_window(_sender, *params.unpack())
+            invocation.return_value(GLib.Variant("(b)", (accepted,)))
+        elif method == "Pause":
             c.pause()
             invocation.return_value(None)
         elif method == "Resume":
