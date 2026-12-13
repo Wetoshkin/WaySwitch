@@ -39,6 +39,7 @@ rm -f /etc/udev/rules.d/60-wayswitch.rules /etc/modules-load.d/wayswitch.conf
 rm -f /usr/local/share/applications/io.github.Wetoshkin.WaySwitch.desktop
 rm -f /usr/local/share/applications/io.github.Wetoshkin.WaySwitch.Settings.desktop
 rm -f /usr/local/share/icons/hicolor/scalable/apps/io.github.Wetoshkin.WaySwitch.svg
+rm -rf /usr/local/share/kwin/scripts/wayswitch
 rm -rf /usr/local/share/plasma/plasmoids/io.github.Wetoshkin.wayswitch
 # Тот же файл ставит и пакет (.deb/.rpm/AUR) — его не трогаем: dpkg не
 # вернул бы удалённый conffile, и автозапуск в Xfce/MATE/LXQt пропал бы.

@@ -65,6 +65,7 @@ udevadm control --reload-rules >/dev/null 2>&1 || :
 %dir /usr/share/gnome-shell/extensions
 /usr/share/gnome-shell/extensions/wayswitch@wetoshkin.github.io/
 %dir /usr/share/plasma
+/usr/share/kwin/scripts/wayswitch/
 %dir /usr/share/plasma/plasmoids
 /usr/share/plasma/plasmoids/io.github.Wetoshkin.wayswitch/
 %config(noreplace) /etc/xdg/autostart/wayswitch-session.desktop

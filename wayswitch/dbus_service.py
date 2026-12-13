@@ -13,6 +13,11 @@ INTERFACE = "io.github.Wetoshkin.WaySwitch.Daemon"
 INTROSPECTION_XML = f"""
 <node>
   <interface name="{INTERFACE}">
+    <method name="ReportActiveWindow">
+      <arg type="s" name="epoch" direction="in"/><arg type="s" name="serial" direction="in"/>
+      <arg type="s" name="pid" direction="in"/><arg type="s" name="app" direction="in"/>
+      <arg type="b" name="accepted" direction="out"/>
+    </method>
     <method name="Pause"/>
     <method name="Resume"/>
     <method name="FixLastWord"><arg type="b" name="ok" direction="out"/></method>
@@ -28,6 +33,12 @@ INTROSPECTION_XML = f"""
     <method name="Reload"/>
     <method name="GetStatus"><arg type="a{{sv}}" name="status" direction="out"/></method>
     <signal name="StatusChanged"><arg type="a{{sv}}" name="status"/></signal>
+    <method name="SubscribeCorrectedDetail"><arg type="b" direction="out"/></method>
+    <method name="UnsubscribeCorrectedDetail"/>
+    <signal name="CorrectedMetaV2"><arg type="b" name="manual"/></signal>
+    <signal name="CorrectedDetail">
+      <arg type="s" name="original"/><arg type="s" name="fixed"/><arg type="b" name="manual"/>
+    </signal>
     <signal name="Corrected">
       <arg type="s" name="original"/><arg type="s" name="fixed"/><arg type="b" name="manual"/>
     </signal>
@@ -60,20 +71,36 @@ class DaemonService:
         self.on_reload = on_reload
         self.on_fatal = on_fatal
         self._conn = None
+        self._subscribers: set[str] = set()
 
     def start(self) -> None:
         from gi.repository import Gio
 
         self._conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        if self.controller.backend.name == "kde":
+            probe = self.controller.probe
+            Gio.bus_watch_name_on_connection(
+                self._conn, "org.kde.KWin", Gio.BusNameWatcherFlags.NONE,
+                lambda bus, name, owner: probe.kwin_owner(owner),
+                lambda bus, name: probe.kwin_owner(None))
         node = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION_XML)
         self._conn.register_object(OBJECT_PATH, node.interfaces[0], self._on_call, None, None)
+        self._conn.signal_subscribe(
+            "org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged",
+            "/org/freedesktop/DBus", None, Gio.DBusSignalFlags.NONE, self._owner_changed)
         # name_acquired_closure=None, name_lost_closure=self._on_name_lost —
         # последний срабатывает и когда имя вообще не удалось занять (уже
         # запущен другой экземпляр демона), не только при потере владения.
         Gio.bus_own_name_on_connection(self._conn, BUS_NAME, Gio.BusNameOwnerFlags.NONE,
                                        None, self._on_name_lost)
 
+    def _owner_changed(self, _conn, _sender, _path, _iface, _signal, params):
+        name, _old, new = params.unpack()
+        if not new:
+            self._subscribers.discard(name)
+
     def _on_name_lost(self, _conn, _name) -> None:
+        self._subscribers.clear()
         # raise SystemExit здесь ненадёжен: колбэк вызывается из GI/GLib,
         # исключение не долетит до run() предсказуемо — вместо этого просим
         # демон завершиться штатно через колбэк на mainloop.
@@ -84,7 +111,10 @@ class DaemonService:
         from gi.repository import GLib
 
         c = self.controller
-        if method == "Pause":
+        if method == "ReportActiveWindow":
+            accepted = c.backend.name == "kde" and c.probe.report_window(_sender, *params.unpack())
+            invocation.return_value(GLib.Variant("(b)", (accepted,)))
+        elif method == "Pause":
             c.pause()
             invocation.return_value(None)
         elif method == "Resume":
@@ -111,6 +141,15 @@ class DaemonService:
             target, = params.unpack()
             invocation.return_value(GLib.Variant(
                 "(b)", (c.transform_selection("mixed", target=target),)))
+        elif method == "SubscribeCorrectedDetail":
+            accepted = bool(_sender and _sender.startswith(":") and
+                            (_sender in self._subscribers or len(self._subscribers) < 16))
+            if accepted:
+                self._subscribers.add(_sender)
+            invocation.return_value(GLib.Variant("(b)", (accepted,)))
+        elif method == "UnsubscribeCorrectedDetail":
+            self._subscribers.discard(_sender)
+            invocation.return_value(None)
         elif method == "Reload":
             self.on_reload()
             invocation.return_value(None)
@@ -130,5 +169,12 @@ class DaemonService:
         if self._conn:
             from gi.repository import GLib
 
-            self._conn.emit_signal(None, OBJECT_PATH, INTERFACE, "Corrected",
-                                   GLib.Variant("(ssb)", (original, fixed, manual)))
+            detail = GLib.Variant("(ssb)", (original, fixed, manual))
+            if self.controller.config.privacy.corrected_text == "legacy":
+                self._conn.emit_signal(None, OBJECT_PATH, INTERFACE, "Corrected", detail)
+                return
+            self._conn.emit_signal(None, OBJECT_PATH, INTERFACE, "CorrectedMetaV2",
+                                   GLib.Variant("(b)", (manual,)))
+            for destination in tuple(self._subscribers):
+                self._conn.emit_signal(destination, OBJECT_PATH, INTERFACE,
+                                       "CorrectedDetail", detail)

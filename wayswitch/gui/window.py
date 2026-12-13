@@ -196,6 +196,8 @@ class MainWindow:
         self.clear_button.connect("clicked", lambda *_: self._clear_history())
         head.append(self.clear_button)
         box.append(head)
+        self.privacy_note = Gtk.Label(xalign=0.0, wrap=True, visible=False)
+        box.append(self.privacy_note)
         self.history_box = boxed_list()
         box.append(self.history_box)
         note = Gtk.Label(
@@ -250,6 +252,13 @@ class MainWindow:
     def render_status(self, status: dict | None) -> None:
         from gi.repository import Adw, Gtk
 
+        private = (status or {}).get("corrected_text") == "detail_only"
+        self.privacy_note.set_visible(private)
+        if private:
+            self.privacy_note.set_text(
+                _("Correction history unavailable. Reopen the window to retry.")
+                if status.get("detail_unavailable") else
+                _("Text goes only to subscribers. Older clients will not receive corrections."))
         view = texts.status_view(status)
         if view.kind == "off":
             self.stack.set_visible_child_name("off")

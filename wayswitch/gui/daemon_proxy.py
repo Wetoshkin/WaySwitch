@@ -30,6 +30,7 @@ class DaemonProxy:
         self._cancellable = None
         self._owner = None
         self._owner_generation = 0
+        self._detail = None
         self._signal_handler = 0
         self._owner_handler = 0
         # Номер последнего запроса/события статуса. Ответ с устаревшим номером
@@ -76,6 +77,7 @@ class DaemonProxy:
         if owner == self._owner:
             return
         self._owner = owner
+        self._detail = None
         self._owner_generation += 1
         self._status_request += 1
         if self.status is not None:
@@ -137,19 +139,38 @@ class DaemonProxy:
         if error is not None:
             log.warning("GetStatus: %s", error)
             status = None
-        self.status = status
-        self.on_status(status)
+        self._update_status(status)
         if on_done is not None:
             on_done(status)
+
+    def _update_status(self, status):
+        self.status = status
+        if status and status.get("corrected_text") == "detail_only":
+            if self._detail is None:
+                self._detail = "pending"
+                self.call("SubscribeCorrectedDetail", self._subscribed)
+            if self._detail == "failed":
+                status["detail_unavailable"] = True
+        elif status and self._detail:
+            self.call("UnsubscribeCorrectedDetail")
+            self._detail = None
+        self.on_status(status)
+
+    def _subscribed(self, result):
+        if self._detail != "pending":
+            return
+        self._detail = "active" if result == (True,) else "failed"
+        if self.status is not None and self._detail == "failed":
+            self.status["detail_unavailable"] = True
+            self.on_status(self.status)
 
     def _on_signal(self, proxy, sender: str, signal: str, params) -> None:
         if self._closed or sender != proxy.get_name_owner():
             return
         if signal == "StatusChanged":
             self._status_request += 1
-            (self.status,) = params.unpack()
-            self.on_status(self.status)
-        elif signal == "Corrected":
+            self._update_status(params.unpack()[0])
+        elif signal == "Corrected" or (signal == "CorrectedDetail" and self._detail):
             self.on_corrected(*params.unpack())
 
     def call(self, method: str, on_done: Callable[[object], None] | None = None) -> bool:
@@ -204,6 +225,9 @@ class DaemonProxy:
         """Отменить запросы и отключить сигналы при завершении приложения."""
         if self._closed:
             return
+        if self._detail and self._proxy is not None:
+            self._proxy.call("UnsubscribeCorrectedDetail", None, 0, CALL_TIMEOUT_MS,
+                             None, None, None)
         self._closed = True
         self._status_request += 1
         self._owner_generation += 1
