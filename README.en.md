@@ -482,6 +482,9 @@ under `[ids]` in every `/etc/keyd/*.conf` file that matches the device
 
 On keyd 2.5.0, the full ID including its hash from `keyd monitor` narrows the
 exclusion to this device; the prefix `-0fac:0001` also works.
+For keyd 2.4.x and 2.5.x, `wayswitch doctor` warns about wildcard rules
+without an exclusion in readable files. It cannot confirm an actual device grab
+or validate the hash. Debian may use `keyd.rvaiya` as the command name.
 WaySwitch never edits `/etc/keyd` automatically. Other local rules keyed to
 vendor `0x0FAC` may also treat it as keyd.
 
