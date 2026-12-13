@@ -2391,3 +2391,9 @@ msgstr "AT-SPI отключён (IsEnabled=false); перезапустите Wa
 
 msgid "omit corrected words"
 msgstr "не показывать исправленные слова"
+
+msgid "Possible keyd keyboard loop"
+msgstr "Возможен повторный захват клавиатуры через keyd"
+
+msgid "Check the WaySwitch Virtual Keyboard ID in keyd monitor and exclude it from wildcard [ids] rules or upgrade keyd to 2.6+."
+msgstr "Проверьте ID WaySwitch Virtual Keyboard в keyd monitor и исключите его из правил со звёздочкой в [ids] или обновите keyd до версии 2.6 и выше."
