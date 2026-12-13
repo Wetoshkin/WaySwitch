@@ -1,3 +1,6 @@
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -53,6 +56,40 @@ def test_install_supports_arch_pacman():
     assert "pacman -S --needed --noconfirm" in text
     # Имена пакетов в Arch другие, чем в apt/dnf.
     assert "python-evdev" in text and "libadwaita" in text
+
+
+@pytest.mark.parametrize(("check_status", "expected"), [
+    (0, "check"),
+    (127, "check\ninstall: python-evdev ibus"),
+    (1, "check"),
+])
+def test_arch_installer_only_installs_missing_dependencies(check_status, expected):
+    bash = shutil.which("bash")
+    if sys.platform == "win32":
+        bash = str(Path(shutil.which("git")).parent.parent / "bin/bash.exe")
+    source = (ROOT / "install.sh").read_text(encoding="utf-8")
+    package_step = source[source.index('echo "== Пакеты"'):source.index("# Абсолютный путь")]
+    stub = """
+set -euo pipefail
+command() { [[ $* == '-v pacman' ]]; }
+pacman() {
+    case "$1" in
+        -T)
+            echo check >&2
+            if [[ $check_status == 127 ]]; then printf '%s\n' python-evdev ibus; fi
+            return "$check_status"
+            ;;
+        -S) shift 3; echo "install: $*" >&2 ;;
+    esac
+}
+"""
+    result = subprocess.run([bash, "-c", f"check_status={check_status}\n{stub}{package_step}"],
+                            capture_output=True, text=True)
+    actions = [
+        line for line in result.stderr.splitlines() if line.startswith(("check", "install:"))
+    ]
+    assert "\n".join(actions) == expected
+    assert result.returncode == int(check_status == 1)
 
 
 def test_install_warns_when_uinput_module_missing():

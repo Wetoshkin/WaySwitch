@@ -58,13 +58,21 @@ if command -v apt-get >/dev/null; then
 elif command -v dnf >/dev/null; then
     dnf install -y python3 python3-evdev python3-gobject gtk4 libadwaita ibus libxkbcommon libwayland-client
 elif command -v pacman >/dev/null; then
-    # Arch/CachyOS: --needed не переустанавливает уже стоящее. Без -y: обновлять
-    # систему целиком — решение человека, а не установщика.
-    if ! pacman -S --needed --noconfirm python python-evdev python-gobject gtk4 libadwaita \
-            ibus libxkbcommon wayland; then
-        echo "pacman не смог поставить пакеты. Если ошибка 404 — сначала обновите" >&2
-        echo "систему: sudo pacman -Syu, затем запустите установку снова." >&2
-        exit 1
+    arch_deps=(python python-evdev python-gobject gtk4 libadwaita ibus libxkbcommon wayland)
+    # --needed всё равно обновляет явно перечисленные устаревшие пакеты.
+    if missing=$(pacman -T "${arch_deps[@]}"); then
+        echo "Все системные зависимости уже установлены."
+    else
+        if [[ $? -ne 127 || -z "$missing" ]]; then
+            echo "pacman не смог проверить установленные зависимости." >&2
+            exit 1
+        fi
+        mapfile -t missing_deps <<< "$missing"
+        if ! pacman -S --needed --noconfirm "${missing_deps[@]}"; then
+            echo "pacman не смог поставить пакеты. Если ошибка 404 — сначала обновите" >&2
+            echo "систему: sudo pacman -Syu, затем запустите установку снова." >&2
+            exit 1
+        fi
     fi
 else
     echo "Неизвестный пакетный менеджер: поставьте python3-evdev, PyGObject, GTK4, libadwaita, IBus вручную."
