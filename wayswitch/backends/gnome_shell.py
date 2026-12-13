@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 
@@ -79,7 +80,16 @@ class GnomeShellBackend(LayoutBackend):
         index, _ident = self._proxy.call_sync("GetLayout", None, 0, 1000, None).unpack()
         return index if 0 <= index < len(self._specs) else None
 
+    _pending = None
+    _ack_owner = None
+    _ack = False
+    _serial = 0
+
     def _on_owner_changed(self, proxy, _pspec) -> None:
+        self._ack_owner = None
+        self._expected = None
+        if self._pending:
+            self._pending = (None, 0, None)
         if proxy.get_name_owner() is None:
             self._current = None
             return
@@ -117,12 +127,48 @@ class GnomeShellBackend(LayoutBackend):
     def current(self) -> int | None:
         return self._current
 
+    def _ack_enabled(self):
+        if os.environ.get("WAYSWITCH_LAYOUT_ACK") != "1":
+            return False
+        owner = self._proxy.get_name_owner()
+        if not owner:
+            raise BackendError("расширение недоступно")
+        if self._ack_owner != owner:
+            from gi.repository import Gio
+            try:
+                self._ack, = self._proxy.call_sync("HasLayoutAck", None, 0, 500, None).unpack()
+            except self._GLib.Error as exc:
+                if not exc.matches(Gio.dbus_error_quark(), Gio.DBusError.UNKNOWN_METHOD):
+                    raise
+                self._ack = False
+            self._ack_owner = owner
+        return self._ack
+
+    @property
+    def needs_layout_ack(self):
+        return self._pending is not None
+
+    def _cancel_layout(self):
+        pending, self._pending = self._pending, None
+        if pending and pending[0] and pending[0] == self._proxy.get_name_owner():
+            self._proxy.call_sync("CancelLayout", self._GLib.Variant("(u)", (pending[1],)),
+                                  0, 250, None)
+
     def set(self, index: int) -> None:
         self._expected = index
         try:
+            self._cancel_layout()
+            if self._ack_enabled():
+                self._serial = self._serial % 0xFFFFFFFF + 1
+                self._pending = (self._ack_owner, self._serial, index)
+                self._proxy.call_sync("BeginLayout",
+                                      self._GLib.Variant("(uu)", (index, self._serial)),
+                                      0, 500, None)
+                return
             self._proxy.call_sync("SetLayout", self._GLib.Variant("(u)", (index,)), 0, 1000, None)
         except Exception:
             self._expected = None
+            self._cancel_layout()
             raise
         self._current = index
 
@@ -132,7 +178,25 @@ class GnomeShellBackend(LayoutBackend):
         # новому keymap: иначе первый символ уходит в прежнюю раскладку.
         if self._settle > 0:
             time.sleep(self._settle / 1000)
-        return self._current == index
+        if self._pending is None:
+            return self._current == index
+        owner, serial, expected = self._pending
+        try:
+            remaining = int(timeout * 1000) - self._settle
+            if (not owner or owner != self._proxy.get_name_owner()
+                    or expected != index or remaining <= 0):
+                return False
+            ok, = self._proxy.call_sync("WaitLayout", self._GLib.Variant("(u)", (serial,)),
+                                        0, remaining, None).unpack()
+            self._pending = None
+            if ok and owner == self._proxy.get_name_owner():
+                self._current = index
+                return True
+            return False
+        finally:
+            if self._pending or self._current != index:
+                self._expected = None
+            self._cancel_layout()
 
     def on_change(self, cb: Callable[[int, bool], None]) -> None:
         self._callbacks.append(cb)

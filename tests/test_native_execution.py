@@ -820,3 +820,24 @@ def test_controller_constructor_passes_declared_native_replacer():
     env["ctrl"] = fresh
     type_keys(env, keys_for_text(env["km"], "ghbdtn ", US))
     assert replacer.calls == [(FOCUS, "ghbdtn ", "привет ")]
+
+
+def test_key_native_fast_switch_waits_for_shell_ack():
+    class Backend(FakeBackend):
+        needs_layout_ack = True
+
+        def wait_applied(self, index, timeout):
+            self.ack = index
+            return True
+
+    def native(commit, stopped):
+        stopped.use_fast_switch()
+        assert commit() is True
+        assert backend.ack == RU
+        return SpanResult(DONE, True)
+
+    typist, backend = RecordingTypist(), Backend(current=US)
+    assert execute(key_plan(), typist, backend, restore_group=US,
+                   native_replacer=RecordingReplacer(native)) == DONE
+    assert backend.set_calls == [RU]
+    assert typist.taps() == []
