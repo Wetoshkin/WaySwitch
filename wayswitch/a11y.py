@@ -169,7 +169,10 @@ class AtspiProbe:
         self._poll = poll_sec
         self._clock = clock
         # В тестах query() также может вернуть пару (приложение, защищённый ввод).
-        self._query = query or query_focus
+        self._query = query or self._query_window
+        self._kwin_owner = None
+        self._activation = (0, 0)
+        self._hint = (0, 0.0)
         self._watch_real_focus = query is None
         self._watcher: _FocusWatch | None = None
         self._lock = threading.Lock()
@@ -182,6 +185,39 @@ class AtspiProbe:
         self._last_activity: float | None = None
 
     # --- публичное ----------------------------------------------------------
+
+    def kwin_owner(self, owner):
+        if self._kwin_owner != owner:
+            self._kwin_owner = owner
+            if self._activation != (0, 0):
+                self._activation = (0, 0)
+                self._hint = (0, 0.0)
+                self.invalidate()
+
+    def report_window(self, sender, epoch, serial, pid, app):
+        if not sender or sender != self._kwin_owner:
+            return False
+        if not all(isinstance(v, str) for v in (epoch, serial, pid, app)):
+            return False
+        if not all(v.isascii() and v.isdecimal() and len(v) <= 16 for v in (epoch, serial)):
+            return False
+        order = int(epoch), int(serial)
+        if min(order) <= 0 or order <= self._activation:
+            return False
+        self._activation = order
+        valid = (pid.isascii() and pid.isdecimal() and len(pid) <= 10
+                 and int(pid) <= 0xffffffff and len(app) <= 256)
+        self._hint = (int(pid) if valid else 0, self._clock())
+        self.invalidate()
+        return valid
+
+    def hint_pid(self):
+        pid, received = self._hint
+        return pid if self._clock() - received < 1.5 else 0
+
+    def _query_window(self):
+        pid = self.hint_pid()
+        return query_focus(hint_pid=pid) if pid else query_focus()
 
     def snapshot(self) -> FocusSnapshot:
         with self._lock:
@@ -440,12 +476,25 @@ def _same_application(pid, focused_pid):
     return instance is not None and instance == _flatpak_instance(focused_pid)
 
 
-def find_focus(tree, root, focused_pid: int = 0) -> FocusSnapshot:
+def _ordered_apps(tree, apps, hint_pid):
+    if not hint_pid:
+        yield from apps
+        return
+    deferred = []
+    for app in apps[:MAX_NODES]:
+        if tree.pid(app) == hint_pid:
+            yield app
+        else:
+            deferred.append(app)
+    yield from deferred
+
+
+def find_focus(tree, root, focused_pid: int = 0, *, hint_pid: int = 0) -> FocusSnapshot:
     """Обход подтверждённого окна: редактируемое поле либо защищённый ввод."""
     active = None
     scoped = None
     remaining = [MAX_NODES]
-    for app in tree.children(root) or []:
+    for app in _ordered_apps(tree, tree.children(root) or [], hint_pid):
         remaining[0] -= 1
         if remaining[0] <= 0:
             return FocusSnapshot()
@@ -930,7 +979,7 @@ def query_shell_app_ids() -> tuple[str, ...]:
         return ()
 
 
-def query_focus() -> FocusSnapshot:
+def query_focus(*, hint_pid=0) -> FocusSnapshot:
     """Приложение в фокусе и признак защищённого ввода (блокирует на D-Bus)."""
     global _CONN
     context = query_shell_context()
@@ -940,7 +989,12 @@ def query_focus() -> FocusSnapshot:
         return FocusSnapshot(context.app_ids[0] if context.app_ids else "gnome-shell", True,
                              app_ids=context.app_ids)
     try:
-        snap = find_focus(_DbusTree(_a11y_connection()), ROOT, context.pid)
+        tree = _DbusTree(_a11y_connection())
+        if hint_pid and not context.pid:
+            # KWin меняет только порядок обхода. Флаг ACTIVE остаётся обязательным.
+            snap = find_focus(tree, ROOT, hint_pid=hint_pid)
+        else:
+            snap = find_focus(tree, ROOT, context.pid)
     except Exception:
         _CONN = None  # шина доступности перезапустилась — пересоздадим
         if not context.app_ids:
