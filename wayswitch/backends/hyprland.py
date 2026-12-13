@@ -45,7 +45,7 @@ class HyprIpc:
 
     def request(self, command: str) -> str:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(2.0)
+            sock.settimeout(0.05 if command == "j/monitors" else 2.0)
             sock.connect(os.path.join(self.directory, ".socket.sock"))
             sock.sendall(command.encode("utf-8"))
             chunks = []
@@ -210,6 +210,23 @@ class HyprlandBackend(LayoutBackend):
 
     def on_change(self, cb: Callable[[int, bool], None]) -> None:
         self._callbacks.append(cb)
+
+    def input_locked(self) -> bool:
+        """Блокировка Omarchy использует ext-session-lock, а не слой панели."""
+        monitors = self._ipc.json("monitors")
+        if not isinstance(monitors, list):
+            return True
+        readable = False
+        for monitor in monitors:
+            reasons = monitor.get("solitaryBlockedBy") if isinstance(monitor, dict) else None
+            if not isinstance(reasons, list) or not all(isinstance(x, str) for x in reasons):
+                return True
+            if "LOCK" in reasons:
+                return True
+            # На мониторе без рабочего стола Hyprland прерывает проверку до LOCK.
+            if "WORKSPACE" not in reasons:
+                readable = True
+        return not readable
 
     def watch_layers(self, names: frozenset[str], callback: Callable[[bool], None]) -> None:
         self._layer_names = names

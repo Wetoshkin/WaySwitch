@@ -265,6 +265,12 @@ can continue.
 
 ### Omarchy 4
 
+When the service starts with `OMARCHY_PATH` set or finds
+`~/.local/share/omarchy/bin/omarchy-hyprland-session-locked`, WaySwitch
+checks the session lock through Hyprland monitor IPC and logind. Corrections
+pause if the compositor omits `solitaryBlockedBy` or the session state is
+unavailable. This check is independent of the excluded layer list.
+
 WaySwitch uses Hyprland IPC. Add `ru` to `kb_layout` in your
 `~/.config/hypr/input.lua`, preserving your other layouts. In the graphical
 session, enable the user service with

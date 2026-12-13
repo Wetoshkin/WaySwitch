@@ -424,6 +424,13 @@ WaySwitch читает устройства клавиатуры локальн�
 
 ### Omarchy 4
 
+Если при запуске службы задана переменная `OMARCHY_PATH` или найден
+`~/.local/share/omarchy/bin/omarchy-hyprland-session-locked`, WaySwitch
+проверяет блокировку экрана через `hyprctl -j monitors` (IPC) и logind.
+Если Hyprland не сообщает `solitaryBlockedBy` или состояние сеанса
+недоступно, исправления приостанавливаются. Это отдельная проверка
+от списка исключённых слоёв.
+
 WaySwitch использует IPC Hyprland. В пользовательском файле
 `~/.config/hypr/input.lua` добавьте `ru` к `kb_layout`, сохранив остальные
 раскладки. WaySwitch можно запускать пользовательской службой

@@ -491,3 +491,25 @@ def test_hyprland_keeps_protection_until_last_layer_is_gone_and_reconciled(monke
     assert timers[0]() is True
     backend.close()
     assert not timers
+
+
+@pytest.mark.parametrize("reply,blocked", [
+    ([{"solitaryBlockedBy": ["WINDOWED"]}], False),
+    ([{"solitaryBlockedBy": []}, {"solitaryBlockedBy": ["LOCK"]}], True),
+    ([{"solitaryBlockedBy": ["WORKSPACE"]}], True),
+    ([{"solitaryBlockedBy": ["WORKSPACE"]}, {"solitaryBlockedBy": []}], False),
+    ([], True), ([{}], True), ([{"solitaryBlockedBy": "LOCK"}], True),
+    ([{"solitaryBlockedBy": [None]}], True), (None, True),
+])
+def test_omarchy_needs_readable_unlocked_monitor(reply, blocked):
+    fake = FakeHypr()
+    backend, _ = make_hypr(fake)
+    responses = iter([[{"solitaryBlockedBy": []}], reply])
+
+    def query(command):
+        assert command == "monitors"
+        return next(responses)
+
+    fake.json = query
+    assert backend.input_locked() is False
+    assert backend.input_locked() is blocked

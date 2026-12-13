@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import signal
 import threading
 import time
@@ -206,7 +207,10 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
             threading.Thread(
                 target=ensure_and_play, args=(cfgmod.config_dir(),), daemon=True).start()
     cosmic_session = detect_desktop() == COSMIC or backend.name == COSMIC
-    native_input_guard = backend.input_locked if backend.name == "umbriel" else None
+    omarchy = backend.name == "hyprland" and (
+        bool(os.environ.get("OMARCHY_PATH"))
+        or (Path.home() / ".local/share/omarchy/bin/omarchy-hyprland-session-locked").is_file())
+    native_input_guard = backend.input_locked if backend.name == "umbriel" or omarchy else None
     native_replacer = worker.replace_span if backend.name in ("kde", "shell") else None
     controller = Controller(
         config, keymap, detector, backend, typist_for_controller, pump=pump, dry_run=dry_run,
