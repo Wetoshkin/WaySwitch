@@ -323,6 +323,7 @@ class Controller:
             "layout": self._layout_alphabet(),
             "layout_supported": self._groups() is not None,
             "auto_correct": self.config.general.auto_correct,
+            "corrected_text": self.config.privacy.corrected_text,
             "corrections_total": self.stats["corrections"],
             "manual_total": self.stats["manual"],
             "undo_total": self.stats["undo"],

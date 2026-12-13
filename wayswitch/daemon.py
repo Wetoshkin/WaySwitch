@@ -269,7 +269,10 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
         previous_settle = controller.config.typing.settle_ms
         previous_layers = controller.config.backend.exclude_layers
         try:
-            new_config = cfgmod.load(config_path)
+            if controller.config.privacy.corrected_text == "detail_only":
+                new_config = cfgmod.load(config_path, keep_private=True)
+            else:
+                new_config = cfgmod.load(config_path)
             controller.reload_config(new_config)
             if watch_layers is not None and new_config.backend.exclude_layers != previous_layers:
                 watch_layers(cfgmod.excluded_layer_names(new_config.backend.exclude_layers),
@@ -288,7 +291,7 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
                 # контроллера Reload применяет сразу.
                 log.info("новая задержка после смены раскладки применится после "
                          "перезапуска службы")
-        except cfgmod.ConfigError as e:
+        except (cfgmod.ConfigError, OSError) as e:
             log.error("конфиг не перечитан: %s", e)
 
     service = DaemonService(controller, reload, on_fatal)
