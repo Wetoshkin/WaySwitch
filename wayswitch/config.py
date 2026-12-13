@@ -130,14 +130,21 @@ class Backend:
 
 
 @dataclass
+class Privacy:
+    corrected_text: str = "legacy"
+
+
+@dataclass
 class Config:
     general: General = field(default_factory=General)
     gesture: Gesture = field(default_factory=Gesture)
     typing: Typing = field(default_factory=Typing)
     backend: Backend = field(default_factory=Backend)
+    privacy: Privacy = field(default_factory=Privacy)
 
 
-_SECTIONS = {"general": General, "gesture": Gesture, "typing": Typing, "backend": Backend}
+_SECTIONS = {"general": General, "gesture": Gesture, "typing": Typing, "backend": Backend,
+             "privacy": Privacy}
 
 
 def config_dir() -> Path:
@@ -242,6 +249,8 @@ def excluded_layer_names(value: str) -> frozenset[str]:
 
 
 def _validate(cfg: Config) -> None:
+    if cfg.privacy.corrected_text not in ("legacy", "detail_only"):
+        raise ConfigError("privacy.corrected_text: legacy, detail_only")
     g, ge, t, b = cfg.general, cfg.gesture, cfg.typing, cfg.backend
     if g.sensitivity not in SENSITIVITY_NAMES:
         raise ConfigError(f"sensitivity: допустимо {SENSITIVITY_NAMES}")
@@ -413,16 +422,19 @@ def dumps(cfg: Config) -> str:
     return "\n".join(lines)
 
 
-def load(path: Path | None = None) -> Config:
+def load(path: Path | None = None, *, keep_private=False) -> Config:
     path = path or default_path()
-    if not path.exists():
+    if not path.exists() and not keep_private:
         return Config()
     with open(path, "rb") as f:
         try:
             data = tomllib.load(f)
         except tomllib.TOMLDecodeError as e:
             raise ConfigError(f"{path}: {e}") from e
-    return from_dict(data)
+    cfg = from_dict(data)
+    if keep_private and "corrected_text" not in data.get("privacy", {}):
+        raise ConfigError("privacy.corrected_text: требуется явный выбор режима")
+    return cfg
 
 
 def _check_existing_schema(path: Path) -> int | None:
