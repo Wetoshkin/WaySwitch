@@ -687,6 +687,10 @@ Code — MIT. Dictionaries in `wayswitch/data` are built from
 
 The CLI (`--help`, `doctor`, `explain` and command messages) uses the same locale as the GUI. English is the fallback for C/POSIX, missing or unknown locales. JSON, command names, decision reasons and `wayswitch version` remain locale independent.
 
+## Capitalization and lists
+
+WaySwitch does not continue lists on Enter or capitalize sentences. Code editors may expose the same text role and newline as prose editors. Inserting a marker could modify code.
+
 ## Who sees corrections
 
 By default in 1.x the daemon broadcasts both strings in `Corrected(original, fixed, manual)` over the D-Bus session bus. Any process with access to this signal can read corrections including entire phrases. Password and unconfirmed focus suppress the signal. Secrets typed into ordinary fields are still at risk.
