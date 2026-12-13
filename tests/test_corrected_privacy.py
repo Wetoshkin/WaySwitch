@@ -64,3 +64,21 @@ def test_private_waybar_hides_previous_preview():
     status = {"corrected_text": "detail_only"}
     view = panel.waybar_payload(status, panel.Flash("fixed", "before", "after"))
     assert "before" not in str(view) and "after" not in str(view)
+
+
+def test_schema_5_preserves_snippets_and_delivery_mode(tmp_path):
+    path = tmp_path / "config.toml"
+    old = b"[meta]\nschema = 4\n[general]\nearly_switch = false\n"
+    path.write_bytes(old)
+    cfg = config.load(path)
+    assert not cfg.general.snippets_enabled
+    assert cfg.privacy.corrected_text == "legacy"
+    cfg.general.snippets_enabled = True
+    config.save(cfg, path)
+    cfg = config.load(path)
+    cfg.privacy.corrected_text = "detail_only"
+    config.save(cfg, path)
+    updated = config.load(path, keep_private=True)
+    assert updated.general.snippets_enabled and not updated.general.early_switch
+    assert updated.privacy.corrected_text == "detail_only"
+    assert path.with_name("config.toml.before-schema-5").read_bytes() == old

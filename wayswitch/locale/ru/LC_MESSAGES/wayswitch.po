@@ -2400,3 +2400,15 @@ msgstr "AT-SPI отключён (IsEnabled=false); перезапустите Wa
 
 msgid "omit corrected words"
 msgstr "не показывать исправленные слова"
+
+msgid "Expand snippets on Space"
+msgstr "Раскрывать сниппеты по пробелу"
+
+msgid "Requires automatic correction and a verified editable field."
+msgstr "Требуются автоисправление и подтверждённое поле редактирования."
+
+msgid "Open snippets file"
+msgstr "Открыть файл сниппетов"
+
+msgid "Check the snippets file and its permissions."
+msgstr "Проверьте файл сниппетов и права доступа к нему."

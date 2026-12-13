@@ -40,6 +40,7 @@ class ConfigSchemaError(ConfigError):
 class General:
     auto_correct: bool = True
     sensitivity: str = "normal"
+    snippets_enabled: bool = False
     short_words_fix: bool = False
     typo_fix: bool = False
     phrase_timeout_sec: float = 8.0

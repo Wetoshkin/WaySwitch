@@ -10,6 +10,7 @@ from pathlib import Path
 
 from wayswitch import a11y as cfgmod_a11y
 from wayswitch import config as cfgmod
+from wayswitch import snippets
 from wayswitch.actuator import UInputTypist
 from wayswitch.backends.base import BackendError
 from wayswitch.backends.desktop import COSMIC, detect_desktop, session_summary
@@ -265,6 +266,17 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
                          input_guard=native_input_guard)
     guard.start()
 
+    snippet_path = (config_path or cfgmod.default_path()).with_name("snippets.toml")
+
+    def load_snippets():
+        try:
+            controller.snippets = (snippets.load(snippet_path)
+                                   if controller.config.general.snippets_enabled else {})
+        except (ValueError, OSError):
+            log.warning("Не удалось перечитать snippets.toml, прежние правила сохранены")
+
+    load_snippets()
+
     def reload() -> None:
         previous_settle = controller.config.typing.settle_ms
         previous_layers = controller.config.backend.exclude_layers
@@ -274,6 +286,7 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
             else:
                 new_config = cfgmod.load(config_path)
             controller.reload_config(new_config)
+            load_snippets()
             if watch_layers is not None and new_config.backend.exclude_layers != previous_layers:
                 watch_layers(cfgmod.excluded_layer_names(new_config.backend.exclude_layers),
                              controller.set_compositor_modal)
@@ -312,6 +325,9 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
             reload()
 
     monitor.connect("changed", on_config_changed)
+    snippet_monitor = Gio.File.new_for_path(str(snippet_path)).monitor_file(
+        Gio.FileMonitorFlags.NONE, None)
+    snippet_monitor.connect("changed", on_config_changed)
 
     for sig in (signal.SIGTERM, signal.SIGINT):
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, lambda *_: (loop.quit(), False)[1])
