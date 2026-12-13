@@ -129,6 +129,33 @@
   архив текущего коммита по временной копии рецепта. Содержимое пакета
   сравнивается с исходниками текущего коммита.
 
+## Короткие слова в паре (#69)
+
+Проверка гипотезы на словарях 1.2.8. Для каждого языка заданы
+24 синтетические пары, первые 8 отведены под разработку, последние
+16 под проверку. Для каждой пары проверены верный ввод, неверная
+раскладка и намеренное сохранение тех же клавиш как сокращений.
+Порог — рост числа верных исправлений без новых ложных замен.
+
+Замена пары только при отсутствии обоих исходных слов в словаре
+и наличии обоих целевых в частотном списке (до двух букв) не изменила
+ни одного решения. В отложенной части полностью восстановлены 7/16
+русских и 11/16 английских пар. Сохранены все 32 корректно набранные
+пары, но лишь 12/32 намеренных коллизий. Это проверка решений
+детектора без изменений текста, не оценка частоты ошибок у пользователей.
+В GTK 4 на GNOME и Plasma при выключенной автоматике ручная команда
+исправила 8/8 русских пар на каждом стенде. Автоматическое правило
+не включено. Открытый корпус и другие языки не проверялись.
+
+**English.** A two-word rule requiring both source words to be absent
+from the dictionary and both targets to be frequent words of at most
+two letters changed no decisions on 144 synthetic cases. The held-out
+set had 7/16 correct Russian and 11/16 correct English recoveries.
+All 32 correct pairs and 12/32 deliberate collisions were preserved.
+With automatic correction disabled, manual phrase correction succeeded
+on 8/8 Russian pairs each in GTK 4 on GNOME and Plasma. No new rule
+was enabled. Other languages and an open corpus remain untested.
+
 ## Пауза после Backspace (#79)
 
 - В 1.2.8 при выключенном раннем исправлении проверено поле GTK 4
