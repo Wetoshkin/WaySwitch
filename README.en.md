@@ -676,3 +676,7 @@ Code — MIT. Dictionaries in `wayswitch/data` are built from
 [FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC-BY-SA 4.0.
 
 The CLI (`--help`, `doctor`, `explain` and command messages) uses the same locale as the GUI. English is the fallback for C/POSIX, missing or unknown locales. JSON, command names, decision reasons and `wayswitch version` remain locale independent.
+
+## Experimental GNOME layout confirmation
+
+Log out and back in after updating the extension. Run a single daemon with `WAYSWITCH_LAYOUT_ACK=1` to test. Where supported, it checks the XKB source and Shell keyboard state before typing and retains the settling delay. Client delivery is unconfirmed. Timeout or focus loss aborts the correction and may leave the layout changed. Remove the variable and restart the daemon to revert.
