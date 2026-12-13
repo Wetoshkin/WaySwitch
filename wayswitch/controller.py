@@ -533,7 +533,7 @@ class Controller:
                 accept=lambda s, at: None if s.protection(at) is True
                 else s.protection(at) is False and (not prepare_kde or s.field is not None),
                 cancelled=lambda: self._focus_wait_cancelled(probe, epoch),
-                timeout=0.35 if prepare_kde else None)
+                timeout=0.35 if prepare_kde and not self._after_switch else None)
         finally:
             self._focus_waiting = False
             if self._key_depth == 0:

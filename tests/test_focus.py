@@ -2167,7 +2167,7 @@ def test_focus_event_restarts_idle_probe_before_next_key(monkeypatch, focus_bus)
 
 
 @pytest.mark.parametrize("changed", [False, True])
-def test_kde_alt_tab_waits_for_new_field_before_binding_queued_letters(changed):
+def test_kde_alt_tab_waits_for_new_field_before_binding_queued_letters(changed, monkeypatch):
     probe = FakeProbe(Clock(), app="Firefox")
     env = make_env(probe=probe, apps=[])
     ctrl = env["ctrl"]
@@ -2187,6 +2187,7 @@ def test_kde_alt_tab_waits_for_new_field_before_binding_queued_letters(changed):
     assert current.field is None
     keys = keys_for_text(env["km"], "gh", US)
     calls = []
+    monkeypatch.setattr(time, "monotonic", env["clock"])
 
     def pump():
         nonlocal current
@@ -2194,6 +2195,7 @@ def test_kde_alt_tab_waits_for_new_field_before_binding_queued_letters(changed):
         if len(calls) == 1:
             ctrl.on_key(keys[1].code, 1, 1)
             ctrl.on_key(keys[1].code, 0, 1)
+            env["clock"].now += .4  # Firefox ESR ещё опрашивает новое окно
         else:
             if changed:
                 ctrl.on_click()
