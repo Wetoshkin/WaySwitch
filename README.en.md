@@ -46,10 +46,10 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.7** fixes layout correction in the DeepSeek Harness editor in
-> Firefox on Plasma Wayland. It includes updated Plasma icons, a setting to pause
-> corrections in selected Hyprland layers, and an Omarchy widget. Firefox can
-> still miss a word typed into a regular field immediately after focus changes.
+> **Version 1.2.8** adds a COSMIC Panel applet and a service check in AppImage.
+> It fixes installation on Arch and CachyOS, Plasma focus detection, manual
+> correction with Pause and keyboard reconnection. Firefox can still miss
+> a word typed immediately after a focus change.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
@@ -174,6 +174,9 @@ a release.
 
 ### Flatpak and AppImage
 
+For existing installations the assistant shows the systemd user service
+state and offers `wayswitch doctor` when the versions match.
+
 The AppImage setup assistant shows the distribution, native package
 manager and version compatibility. After confirmation it hands first installation
 to the system package manager in a terminal; mismatched versions receive
@@ -230,7 +233,7 @@ correction never resumes automatically. Unknown protection state keeps it off;
 because the compositor's compiled keymap does not expose original XKB options.
 
 The optional [WaySwitch applet](packaging/cosmic/README.md) for COSMIC Panel
-can be built from source as a separate `wayswitch-cosmic-applet` package.
+is available in the [release](https://github.com/Wetoshkin/WaySwitch/releases/latest) as a separate `wayswitch-cosmic-applet` package.
 It shows service status and layout, toggles correction, and opens settings.
 
 ### NixOS and Umbriel
