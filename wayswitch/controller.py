@@ -179,6 +179,8 @@ class Controller:
         # Последний известный владелец переживает временный провал метаданных.
         self._buffer_owner = None
         self._focus_boundary_at = 0.0
+        self._alt_tab = False
+        self._after_switch = False
         self._buffer_private = False
         # Поле появилось уже после первых букв (вход в редактирование ячейки
         # Calc): буфер сохраняем, но исправление разрешаем только проверяемой
@@ -347,6 +349,7 @@ class Controller:
 
     def pause(self) -> None:
         self.paused = True
+        self._alt_tab = self._after_switch = False
         self._layout_shortcut_partial_at = None
         if self.busy:
             self._abort_requested = True  # пауза посреди фикса — не дописывать слово
@@ -375,6 +378,7 @@ class Controller:
     def set_locked(self, on: bool) -> None:
         self.locked = on
         if on:
+            self._alt_tab = self._after_switch = False
             self._layout_shortcut_partial_at = None
             if self._require_lock_confirmation:
                 self.lock_confirmation_required = self.paused = True
@@ -460,7 +464,8 @@ class Controller:
         """
         if self._focus_waiting:
             self._focus_wait_queue.append((code, value, device_id))
-            if value != 0:
+            if value != 0 and not (self._after_switch and (
+                    self.keymap.is_letter_key(code) or code == kc.KEY_SPACE)):
                 self._focus_wait_cancel = True
             return
         self._key_depth += 1
@@ -590,6 +595,18 @@ class Controller:
             elif value == 1 and code in kc.MODIFIER_KEYS:
                 self.buffer.note_press(code, device_id)
             return
+        if self.backend.name == "kde" and not (self.paused or self.locked):
+            if value == 1 and code == kc.KEY_TAB and any(
+                    key in kc.ALT_KEYS for _, key in self.buffer.held_physical()):
+                self._alt_tab = True
+            elif self._alt_tab and value == 0 and code in kc.ALT_KEYS:
+                # При Alt+Tab прежнее поле Firefox ещё может числиться активным.
+                self.on_click()
+                self._after_switch = True
+                self._focus_wake_attempted = False
+                invalidate = getattr(self.probe, "invalidate", None)
+                if invalidate is not None:
+                    invalidate()
         now = self.clock()
         if value in (1, 2):
             self._last_key_press = now
@@ -612,6 +629,10 @@ class Controller:
             # начнётся по неизвестному фокусу. Ждём ограниченно; при неудаче
             # защиту не ослабляем — слово просто не исправится.
             why, snap = self._wake_focus_after_idle(auto=True)
+            if self._after_switch:
+                self._after_switch = False
+                if self._live_snapshot().field is None:
+                    self._skip_word = True
             if self._focus_wait_boundary:
                 # Клик/фикс во время ожидания: физически клавиша набрана до
                 # смены места, в новый буфер её не переносим (лучше не
@@ -789,6 +810,7 @@ class Controller:
             self.manual_phrase(from_gesture=True)
 
     def on_click(self) -> None:
+        self._alt_tab = self._after_switch = False
         self._focus_boundary_at = self.clock()
         self._layout_shortcut_partial_at = None
         self._buffer_focus = self._buffer_owner = None

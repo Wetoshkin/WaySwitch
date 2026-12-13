@@ -2164,3 +2164,47 @@ def test_focus_event_restarts_idle_probe_before_next_key(monkeypatch, focus_bus)
         assert probe.snapshot().app == 'NewEditor'
     finally:
         probe.close(wait=True)
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_kde_alt_tab_waits_for_new_field_before_binding_queued_letters(changed):
+    probe = FakeProbe(Clock(), app="Firefox")
+    env = make_env(probe=probe, apps=[])
+    ctrl = env["ctrl"]
+    env["backend"].name = "kde"
+    ctrl.deferred_native_replacer = lambda *args: None
+    current = FocusSnapshot("Firefox", False, 100, field=("app", "old"))
+
+    def invalidate():
+        nonlocal current
+        current = FocusSnapshot()
+
+    probe.snapshot = lambda: current
+    probe.invalidate = invalidate
+    ctrl.on_key(kc.KEY_LEFTALT, 1, 1)
+    press(env, kc.KEY_TAB)
+    ctrl.on_key(kc.KEY_LEFTALT, 0, 1)
+    assert current.field is None
+    keys = keys_for_text(env["km"], "gh", US)
+    calls = []
+
+    def pump():
+        nonlocal current
+        calls.append(1)
+        if len(calls) == 1:
+            ctrl.on_key(keys[1].code, 1, 1)
+            ctrl.on_key(keys[1].code, 0, 1)
+        else:
+            if changed:
+                ctrl.on_click()
+            current = FocusSnapshot("Firefox", False, 101, field=("app", "new"))
+
+    ctrl.pump = pump
+    ctrl.sleep = lambda _: None
+    press(env, keys[0].code)
+    assert len(calls) == 2
+    if changed:
+        assert ctrl._skip_word and not env["typist"].taps()
+    else:
+        assert ctrl._buffer_focus[2] == ("app", "new")
+        assert [k.code for k in ctrl.buffer.current_word()] == [k.code for k in keys]
