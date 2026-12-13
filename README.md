@@ -459,6 +459,18 @@ WaySwitch использует IPC Hyprland. В пользовательском
   <img src="docs/screenshots/onboarding-light.png" width="360" alt="Первый запуск: проверка системы">
 </p>
 
+### Необязательный скрипт KWin для Plasma 6
+
+Включите WaySwitch в настройках системы в разделе «Сценарии KWin».
+При активации окна скрипт передаёт класс приложения и PID напрямую
+демону. Заголовки и текст он не читает. В течение 1,5 секунды демон
+проверяет это приложение первым. Активное окно и поле по-прежнему
+подтверждает AT-SPI. Отключение скрипта возвращает обычный поиск.
+Для установки из исходников выполните
+`kpackagetool6 --type KWin/Script -i packaging/kde-kwin/wayswitch`.
+Удалить пользовательскую копию можно командой
+`kpackagetool6 --type KWin/Script -r wayswitch`.
+
 ## <img src=".github/assets/sec-gestures.png" width="28" align="top"> Жесты
 
 | Жест | Действие |

@@ -281,6 +281,16 @@ The menu, clipboard history and Polkit prompt layers were verified with
 Omarchy 4.5. To protect them, use
 `exclude_layers = "omarchy-menu,omarchy-clipboard,omarchy-polkit"`.
 
+### Optional KWin script for Plasma 6
+
+Enable WaySwitch in System Settings → KWin Scripts. The script sends the
+application class and process ID directly to the daemon on activation.
+It does not read titles or text. For 1.5 seconds the daemon checks that
+application first. AT-SPI must still confirm the active window and field.
+Disable the script to use the ordinary search. For a source checkout,
+install with `kpackagetool6 --type KWin/Script -i packaging/kde-kwin/wayswitch`.
+Remove that user copy with `kpackagetool6 --type KWin/Script -r wayswitch`.
+
 ## Gestures
 
 | Gesture | Action |
