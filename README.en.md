@@ -253,6 +253,13 @@ are invisible, and automatic correction requires explicit `backend.track_hotkey`
 Additional layouts need ordinary cyclic XKB shortcuts such as
 `grp:alt_shift_toggle`; ambiguous bidirectional shortcuts leave the service passive.
 
+### Virtual machine keyboards
+
+Run WaySwitch inside the guest. Check `journalctl --user -u wayswitch -n 30`
+for a guest keyboard such as QEMU's AT Translated Set 2 keyboard. A keyboard
+listed there cannot supply events injected directly into the compositor
+without evdev. Do not broaden device permissions.
+
 ### Remote desktop (RDP)
 
 WaySwitch reads keyboard devices belonging to the local session. Separate RDP
