@@ -1822,3 +1822,25 @@ def test_text_event_registration_cannot_fall_back_to_a_global_scope(event_bus, n
     with pytest.raises(ValueError), editable._text_changes(connection, node):
         pytest.fail('Invalid field must not register any events')
     assert calls == []
+
+
+@pytest.mark.parametrize("fail_at,status", [(0, "done"), (1, "aborted"), (2, "failed")])
+def test_snippet_caret_requires_confirmation(plain_native, fail_at, status):
+    n = plain_native
+    positions = []
+
+    def move(node, offset):
+        positions.append(offset)
+        if len(positions) != fail_at:
+            n.tree.position = offset
+        return True
+
+    n.tree.set_caret = move
+    if fail_at == 1:
+        n.tree.set_caret = lambda node, offset: False
+    result = editable._replace_field_with_tree(
+        n.tree, n.focus, SOURCE, TARGET, n.commit, n.stopped, n.events, cursor=3)
+    assert result.status == status
+    assert len(n.tree.writes) == (0 if fail_at == 1 else 2)
+    if status == "done":
+        assert n.tree.position == len("Test ") + 3

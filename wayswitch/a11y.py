@@ -766,6 +766,10 @@ class _DbusTree:
     def caret(self, node):
         return self._property(node, TEXT, "CaretOffset")
 
+    def set_caret(self, node, offset):
+        got = self._call(node, TEXT, "SetCaretOffset", self._GLib.Variant("(i)", (offset,)), "(b)")
+        return bool(got and got[0])
+
     def character_count(self, node):
         return self._property(node, TEXT, "CharacterCount")
 
