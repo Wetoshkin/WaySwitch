@@ -175,20 +175,34 @@ def make_focus(generation=1, app="soffice", app_ids=("libreoffice-writer",)):
     )
 
 
-@pytest.mark.parametrize("app,ident,interfaces,deferred,cancel", [
-    ("Google Chrome", "google-chrome", (a11y.TEXT,), False, False),
-    ("Google Chrome", "google-chrome", (a11y.TEXT,), True, False),
-    ("Google Chrome", "google-chrome", (a11y.TEXT,), True, True),
-    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), False, False),
-    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, False),
-    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, True),
-    ("Firefox", "firefox-beta", (a11y.TEXT, editable.EDITABLE), True, False),
+@pytest.mark.parametrize("app,ident,interfaces,deferred,cancel,role", [
+    ("Google Chrome", "google-chrome", (a11y.TEXT,), False, False, 61),
+    ("Google Chrome", "google-chrome", (a11y.TEXT,), True, False, 61),
+    ("Google Chrome", "google-chrome", (a11y.TEXT,), True, True, 61),
+    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), False, False, 61),
+    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, False, 61),
+    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, True, 61),
+    ("Firefox", "firefox-beta", (a11y.TEXT, editable.EDITABLE), True, False, 61),
+    ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 61),
+    ("Firefox", "org.mozilla.firefox.desktop", (a11y.TEXT, editable.EDITABLE), True, True, 61),
+    ("Brave Browser", "brave-browser", (a11y.TEXT,), True, False, 61),
+    ("Brave Browser", "brave-browser.desktop", (a11y.TEXT,), True, True, 61),
+    ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 11),
+    ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 73),
+    ("Brave Browser", "brave-browser", (a11y.TEXT, editable.EDITABLE), True, False, 73),
+    ("Brave Browser", "brave-browser", (a11y.TEXT, editable.EDITABLE), True, True, 73),
 ])
 def test_worker_shell_replace_is_opt_in_and_cancellable(
-        monkeypatch, app, ident, interfaces, deferred, cancel):
+        monkeypatch, app, ident, interfaces, deferred, cancel, role):
     tree = WorkerTree([])
-    tree.nodes[FIELD].update(role=61, app_name=app, interfaces=interfaces)
+    tree.nodes[FIELD].update(role=role, app_name=app, interfaces=interfaces)
     focus = make_focus(app=app, app_ids=(ident,))
+    if role == 73:
+        owner = (FIELD[0], "/editor")
+        focus = focus._replace(focus_owner=owner)
+        tree.nodes[owner] = dict(tree.nodes[FIELD])
+        tree.nodes[FIELD].update(state=(a11y.EDITABLE,))
+        monkeypatch.setattr(a11y, "_caret_field", lambda *_: (FIELD, False))
     context = a11y.ShellContext(focus.app_ids, ime_focus=True, pid=123)
     monkeypatch.setattr(a11y, "_same_application", lambda a, b: a == b)
     writes = []

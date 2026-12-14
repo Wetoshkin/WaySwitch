@@ -58,7 +58,8 @@ def is_firefox_app_name(app: str | None) -> bool:
 
 
 def is_firefox(focus):
-    return any(app.casefold().removesuffix(".desktop") in {"firefox", "firefox-beta"}
+    return any(app.casefold().removesuffix(".desktop") in {
+                   "firefox", "firefox-beta", "org.mozilla.firefox"}
                for app in focus.app_ids)
 
 
@@ -562,7 +563,7 @@ def _field_guard(tree, focus, context, stopped, context_provider=None, *, roles=
                 return _ABORT
             owner = focus.focus_owner if nested_keyboard else None
             if owner is not None:
-                # Firefox places focus on the editor and the caret in its embedded text.
+                # Browsers place focus on the editor and the caret in its embedded text.
                 if (owner[0] != node[0] or not a11y._state_bit(tree.state(owner), a11y.FOCUSED)
                         or tree.selection_count(owner) != 0
                         or a11y._caret_field(tree, owner, {}, [a11y.MAX_NODES], 0)
@@ -637,21 +638,29 @@ def _plain_field_ready(focus, source, target, stopped):
     return True
 
 
+def shell_browser(focus):
+    return is_firefox(focus) or any(app.casefold().removesuffix(".desktop") in {
+        "google-chrome", "google-chrome-beta", "google-chrome-unstable",
+        "chromium", "chromium-browser", "com.google.chrome",
+        "org.chromium.chromium", "brave-browser"} for app in focus.app_ids)
+
+
 def _replace_shell_with_tree(tree, focus, source, target, commit, stopped, shell,
                              *, context_provider, before_write):
-    if (not _plain_field_ready(focus, source, target, stopped)
-            or not is_firefox(focus) and not any(app.casefold().removesuffix(".desktop") in {
-                "google-chrome", "google-chrome-beta", "google-chrome-unstable",
-                "chromium", "chromium-browser", "com.google.chrome",
-                "org.chromium.chromium"} for app in focus.app_ids)):
+    if not _plain_field_ready(focus, source, target, stopped) or not shell_browser(focus):
         return None
     attempted = False
     try:
         context = context_provider()
         if context is None or not context.app_ids or context.protected():
             return SpanResult(ABORTED)
+        roles = (61, 79, 85)
+        if focus.focus_owner is not None:
+            roles += (73, 83)
+        elif is_firefox(focus):
+            roles += (11,)  # Firefox exposes its address bar as an editable combo box.
         check = _field_guard(tree, focus, context, stopped, context_provider,
-                             roles=(61, 79, 85), require_editable=False)
+                             roles=roles, require_editable=False, nested_keyboard=True)
         if check() != _OK:
             return SpanResult(ABORTED)
         node = focus.field
