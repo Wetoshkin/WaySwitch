@@ -30,7 +30,7 @@ from wayswitch.actuator import (
 from wayswitch.buffer import InputBuffer, KeyPress
 from wayswitch.config import Config, apps_path
 from wayswitch.detector import SENSITIVITY, Detector
-from wayswitch.editable import is_firefox_app_name, libreoffice_component
+from wayswitch.editable import is_firefox_app_name, libreoffice_component, shell_browser
 from wayswitch.gesture import ShiftGesture, TapKeyGesture
 from wayswitch.learning import (
     COUNT_LIMIT,
@@ -498,10 +498,11 @@ class Controller:
         if self.probe is None or isinstance(self.probe, focus.NullProbe):
             return "skip", None
         guarded = self._focus_guard_active()
-        prepare_kde = (auto and self.config.general.auto_correct and not guarded
-                       and self.backend.name == "kde"
-                       and self.deferred_native_replacer is not None and self.buffer.is_empty())
-        if not guarded and not prepare_kde:
+        prepare_native = (auto and self.config.general.auto_correct and not guarded
+                          and self.deferred_native_replacer is not None and self.buffer.is_empty())
+        prepare_kde = prepare_native and self.backend.name == "kde"
+        prepare_browser = prepare_native and self.backend.name == "shell"
+        if not guarded and not prepare_kde and not prepare_browser:
             return "skip", None
         try:
             snap = self.probe.snapshot()
@@ -509,6 +510,8 @@ class Controller:
             log.warning("снимок фокуса недоступен (%s)", type(exc).__name__)
             return "rejected", None
         now = self.clock()
+        if prepare_browser and not shell_browser(snap):
+            return "skip", None
         firefox = is_firefox_app_name(snap.app)
         if snap.protection(now) is False and not (prepare_kde and firefox and not snap.field):
             # Фокус и так свежий и доверенный: заново будить нечего.
@@ -2030,13 +2033,19 @@ class Controller:
                          and capture_focus[2] is not None and capture_focus[-1] is False
                          and capture_owner is not None
                          and is_firefox_app_name(capture_owner[1]))
+        # Browser editors may expose the field only after the first key. Keep the
+        # word private while waiting for a verified replacement in the same field.
+        browser_field = (secret and self.backend.name == "shell" and capture_focus is not None
+                         and capture_focus[2] is not None and capture_focus[-1] is False
+                         and capture_owner is not None
+                         and shell_browser(focus.FocusSnapshot(app_ids=capture_owner[3])))
         if firefox_field:
             refresh = getattr(self.probe, "refresh", None)
             if refresh is not None:
                 refresh()
         ordered = (self.deferred_native_replacer is not None
                    and not (manual or whole_phrase or span or caps_off)
-                   and (not secret or firefox_field)
+                   and (not secret or firefox_field or browser_field)
                    and tail > 0)
         quiet_interval = 0.060
         wait_until = (self.clock() + 0.45 if ordered and self.schedule_later is not None

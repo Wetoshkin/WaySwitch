@@ -47,7 +47,9 @@ locale; correction supports the Russian ↔ English pair.
 
 
 > **Version 1.2.9** adds optional snippet expansion on Space and a setting
-> to disable correction text broadcasts. Plasma 6 users can enable a KWin
+> to disable correction text broadcasts. On GNOME, this release fixes
+> correction in nested editors in Brave and Firefox Flatpak and in the
+> Firefox address bar. Plasma 6 users can enable a KWin
 > script to speed up focus detection. GNOME users can try experimental
 > layout confirmation before typing. Log out and back in to load the new
 > GNOME Shell extension.
