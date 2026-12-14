@@ -34,28 +34,33 @@
 
 ## На каждый релиз
 
-1. Поднять `version` в `pyproject.toml` и `pkgver` в `PKGBUILD` (если версия та
-   же, а меняется только упаковка — увеличить `pkgrel`). `release.yml`
-   проверяет, что тег совпадает с обеими версиями.
-2. Поставить тег `vX.Y.Z` и дождаться, пока GitHub соберёт релиз.
-3. Обновить контрольную сумму и `.SRCINFO`:
+1. В ветке выпуска обновите версию программы в `pyproject.toml`. Если
+   меняется только упаковка, увеличьте `pkgrel` в `packaging/arch/PKGBUILD`.
+2. Отправьте в ветку коммит со всеми исходниками выпуска и укажите его
+   полный SHA в `_commit` файла `PKGBUILD`. Это позволяет проверить архив
+   до создания тега. Если исходники изменились, заново закрепите коммит.
+3. Из корня проекта выполните
    ```bash
    python tools/aur_update.py
+   python tools/aur_update.py --check
    ```
-   Скрипт скачивает архив тега с GitHub, вписывает `sha256sums` в `PKGBUILD`
-   и собирает `.SRCINFO`. На Arch то же самое делают
-   `updpkgsums && makepkg --printsrcinfo > .SRCINFO`.
-4. Проверить сборку в чистом окружении (по желанию, но полезно; в Git Bash
-   на Windows перед командой добавьте `MSYS_NO_PATHCONV=1`, иначе путь
-   `/pkg` подменится):
+   Первая команда берёт `pkgver` из `pyproject.toml`, скачивает архив
+   закреплённого коммита, проверяет версию, обновляет `sha256sums` и
+   генерирует `.SRCINFO`. Вторая проверяет только соответствие
+   `.SRCINFO` рецепту, без загрузки архива.
+4. Для проверки сборки в чистом окружении можно использовать Docker.
+   В Git Bash на Windows добавьте перед командой `MSYS_NO_PATHCONV=1`,
+   чтобы сохранить путь `/pkg`.
    ```bash
    docker run --rm -v "$PWD/packaging/arch:/pkg" archlinux bash -c \
-     'pacman -Syu --noconfirm base-devel python python-evdev python-gobject gtk4 libadwaita libxkbcommon \
+     'pacman -Syu --noconfirm base-devel python python-evdev python-gobject gtk4 libadwaita libxkbcommon wayland \
       && useradd -m b && cp -r /pkg /home/b/p && chown -R b /home/b/p \
       && cd /home/b/p && su b -c "makepkg --noconfirm"'
    ```
-5. Закоммитить `PKGBUILD` и `.SRCINFO` в этот репозиторий.
-6. Опубликовать:
+5. Включите `PKGBUILD` и `.SRCINFO` в ветку выпуска. После слияния и
+   успешного CI выпустите тег `vX.Y.Z`. Процесс `release.yml` сверяет тег
+   с `version` в `pyproject.toml` и `pkgver` в `PKGBUILD`.
+6. После проверки релиза на GitHub отдельно опубликуйте рецепт в AUR.
    ```bash
    bash tools/aur_publish.sh --dry-run   # показать, что уйдёт
    bash tools/aur_publish.sh
@@ -67,7 +72,7 @@
 
 ## Обновления в сторонних репозиториях
 
-В 1.2.0 источник обозначается текстовым файлом
+Начиная с 1.2.0 источник обозначается текстовым файлом
 `.update-source` внутри Python-пакета `wayswitch`, рядом с `__init__.py`:
 
 - `system` — пакет из репозиториев дистрибутива;
@@ -90,7 +95,7 @@
 Команды из маркеров не читаются и не выполняются.
 
 В 1.1.4 `.packaged` отключает проверки GitHub и показывает сообщение об
-обновлениях через пакетный менеджер. Интерфейс 1.2.0 разрешает
+обновлениях через пакетный менеджер. С версии 1.2.0 интерфейс разрешает
 проверки родного источника, сохраняя запрет на подмену GitHub-установщиком.
 При сборке wheel `.update-source` включается как данные пакета;
 `.packaged` при его использовании нужно включать отдельно.

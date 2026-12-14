@@ -653,11 +653,12 @@ Invalid old values produce a configuration error and are not silently changed.
 evdev observes keys passively: the original event still goes to the desktop/app.
 External Pause/ScrollLock shortcuts cannot be detected; Ctrl+P is a GUI shortcut.
 
-Saving an older config uses schema 4 and preserves its exact contents in
-`config.toml.before-schema-4`. Existing `.before-schema-2` and `.before-schema-3`
-backups remain. To return to 1.2.2, restore the original configuration from
-`.before-schema-4`. New installations have no earlier
-config to back up. Upgrade using the package or installer for the selected published release.
+WaySwitch 1.2.9 writes schema 5. The first save of a schema 4 configuration
+keeps the original in `config.toml.before-schema-5`. Existing backups are
+preserved. Before downgrading, check that the backup uses a schema the
+older version can read.
+
+Upgrade using the package or installer for the selected published release.
 
 ## Development
 
