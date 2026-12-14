@@ -186,6 +186,7 @@ def make_focus(generation=1, app="soffice", app_ids=("libreoffice-writer",)):
     ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 61),
     ("Firefox", "org.mozilla.firefox.desktop", (a11y.TEXT, editable.EDITABLE), True, True, 61),
     ("Brave Browser", "brave-browser", (a11y.TEXT,), True, False, 61),
+    ("Brave Browser", "brave-browser", (a11y.TEXT,), True, False, 79),
     ("Brave Browser", "brave-browser.desktop", (a11y.TEXT,), True, True, 61),
     ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 11),
     ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 73),
@@ -203,7 +204,9 @@ def test_worker_shell_replace_is_opt_in_and_cancellable(
         tree.nodes[owner] = dict(tree.nodes[FIELD])
         tree.nodes[FIELD].update(state=(a11y.EDITABLE,))
         monkeypatch.setattr(a11y, "_caret_field", lambda *_: (FIELD, False))
-    context = a11y.ShellContext(focus.app_ids, ime_focus=True, pid=123)
+    url_bar = role == 79 and ident == "brave-browser"
+    context = a11y.ShellContext(focus.app_ids, ime_focus=True, pid=123,
+                                purpose=5 if url_bar else 0)
     monkeypatch.setattr(a11y, "_same_application", lambda a, b: a == b)
     writes = []
 
@@ -243,6 +246,9 @@ def test_worker_shell_replace_is_opt_in_and_cancellable(
     try:
         replace = worker.replace_deferred_field if deferred else worker.replace_span
         result = replace(focus, "ghbdtn", "привет", lambda: True, Stopped())
+        if url_bar:
+            assert result is None and not writes and not tree.writes
+            return
         assert result == (None if not deferred else editable.SpanResult(
             "aborted" if cancel else "done", not cancel))
         assert tree.writes == []

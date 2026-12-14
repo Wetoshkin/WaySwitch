@@ -654,6 +654,11 @@ def _replace_shell_with_tree(tree, focus, source, target, commit, stopped, shell
         context = context_provider()
         if context is None or not context.app_ids or context.protected():
             return SpanResult(ABORTED)
+        # Brave's URL bar does not provide surrounding text to GNOME IME.
+        if context.purpose == 5 and any(
+                app.casefold().removesuffix(".desktop") == "brave-browser"
+                for app in focus.app_ids):
+            return None
         roles = (61, 79, 85)
         if focus.focus_owner is not None:
             roles += (73, 83)
