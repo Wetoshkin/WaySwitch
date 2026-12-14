@@ -46,10 +46,11 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.8** adds a COSMIC Panel applet and a service check in AppImage.
-> It fixes installation on Arch and CachyOS, Plasma focus detection, manual
-> correction with Pause and keyboard reconnection. Firefox can still miss
-> a word typed immediately after a focus change.
+> **Version 1.2.9** adds optional snippet expansion on Space and a setting
+> to disable correction text broadcasts. Plasma 6 users can enable a KWin
+> script to speed up focus detection. GNOME users can try experimental
+> layout confirmation before typing. Log out and back in to load the new
+> GNOME Shell extension.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
