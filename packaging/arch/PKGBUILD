@@ -3,7 +3,7 @@
 # собрать локально: cd packaging/arch && makepkg -si
 pkgname=wayswitch
 epoch=1
-pkgver=1.2.9
+pkgver=1.2.10
 pkgrel=1
 pkgdesc="Fixes words typed in the wrong keyboard layout on Wayland (ru/en)"
 arch=('any')
@@ -17,9 +17,9 @@ optdepends=('gnome-shell: расширение для переключения �
 backup=('etc/xdg/autostart/wayswitch-session.desktop')
 install=wayswitch.install
 # Полный коммит исключает зависимость контрольной суммы от самого PKGBUILD в теге.
-_commit=08e8ea7064860471409c14da2d6ece93cabf7c53
+_commit=e40ef648f963e03e3691a40279d5f650a17851ac
 source=("$pkgname-$pkgver.tar.gz::$url/archive/$_commit.tar.gz")
-sha256sums=('e091f7be3d1da8cf93577a7afc17f99247d7b1c787d5834d529626b197f26ab1')
+sha256sums=('2bc2b4069b0e5dae8366a8e2b99cfd0b78f4d5b306999684299ee3c2a01c881c')
 
 package() {
     cd "WaySwitch-$_commit"
