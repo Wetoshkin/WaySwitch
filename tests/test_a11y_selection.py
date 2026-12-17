@@ -76,7 +76,7 @@ def test_reads_only_selected_range_of_verified_field(selection, gnome):
         selection.expected = selection.expected._replace(app_ids=("org.kde.kate",))
     result = read(selection)
     assert isinstance(result, a11y.TextSelection)
-    assert result == (5, 11, "ghbdtn")
+    assert result == a11y.TextSelection(5, 11, "ghbdtn")
     assert selection.tree.reads == [(FIELD, 5, 11)]
 
 
@@ -173,7 +173,7 @@ def test_malformed_or_multiline_text_is_not_returned(selection, text):
 def test_unicode_codepoint_offsets_accept_non_bmp(selection):
     selection.tree.bounds = (5, 7)
     selection.tree.reply = "🙂a"
-    assert read(selection) == (5, 7, "🙂a")
+    assert read(selection) == a11y.TextSelection(5, 7, "🙂a")
 
 
 def test_utf16_length_mismatch_is_not_returned(selection):
@@ -324,7 +324,7 @@ def test_public_reader_closes_owned_connection_and_never_uses_global(
         selection.tree.after_read = lambda: (_ for _ in ()).throw(
             RuntimeError("private provider payload"))
     result = a11y.read_selection(selection.expected, lambda: True, 300)
-    assert result == ((5, 11, "ghbdtn") if failure is None else None)
+    assert result == (a11y.TextSelection(5, 11, "ghbdtn") if failure is None else None)
     assert closed == [True]
     assert "private provider payload" not in caplog.text
 
@@ -336,3 +336,43 @@ def test_public_reader_rejects_unsafe_capture_before_connecting(selection, monke
     expected = selection.expected._replace(**change)
     assert a11y.read_selection(expected, lambda: True, 300) is None
     assert opened == []
+
+
+@pytest.mark.parametrize("nested", [True, False])
+@pytest.mark.parametrize("failure", [None, "password", "foreign", "moved", "multiple"])
+def test_selected_paragraph_bound_to_focused_editor(selection, nested, failure):
+    tree = selection.tree
+    child = (":1.2", "/paragraph")
+    tree.nodes[FIELD].update(app="kate", role=79, caret=int(not nested),
+                             interfaces=(a11y.TEXT, a11y.HYPERTEXT), links=[(":1.2", "/link")])
+    tree.nodes[(":1.2", "/link")] = {"range": (0, 1), "object": child}
+    tree.nodes[child] = {"role": 73, "state": (a11y.EDITABLE,), "interfaces": (a11y.TEXT,)}
+    tree.selection_count = lambda node: 1
+    tree.character_count = lambda node: 1 if node == FIELD else 6
+    tree.selection_range = lambda node: (0, tree.character_count(node))
+
+    def read_range(node, start, end):
+        tree.reads.append(node)
+        if node == FIELD:
+            return "\ufffc"
+        if failure == "moved":
+            tree.nodes[(":1.2", "/link")]["object"] = None
+        return "ghbdtn"
+
+    tree.text_range = read_range
+    if failure == "password":
+        tree.nodes[child]["input_type"] = "password"
+    if failure == "foreign":
+        tree.nodes[(":1.2", "/link")]["object"] = (":1.3", "/paragraph")
+    if failure == "multiple":
+        tree.nodes[FIELD]["links"].append((":1.2", "/link"))
+    expected = selection.expected
+    if nested:
+        expected = expected._replace(field=child, focus_owner=FIELD)
+    result = a11y._read_selection(tree, expected, lambda: True, 300, direct=True)
+    if failure:
+        assert result is None
+        if failure != "moved":
+            assert child not in tree.reads
+    else:
+        assert result.text == "ghbdtn" and result.paragraph == child

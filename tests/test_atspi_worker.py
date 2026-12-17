@@ -381,8 +381,10 @@ def test_worker_reuses_single_connection_in_owner_thread_and_skips_bfs(monkeypat
     )
     try:
         focus = make_focus(generation=1)
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
 
         tree.selections = 0
         tree.nodes[FIELD]["role"] = 73
@@ -425,7 +427,8 @@ def test_worker_provider_service_unknown_does_not_drop_bus_connection():
         focus = make_focus()
         assert worker.read_selection(focus, lambda: True, 300) is None
         tree.selection_range = orig_range
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
         assert len(conns) == 1
         assert not is_bus_closed_error(RuntimeError("org.freedesktop.DBus.Error.ServiceUnknown"))
         assert is_bus_closed_error(RuntimeError("org.freedesktop.DBus.Error.Disconnected"))
@@ -454,9 +457,11 @@ def test_worker_reconnects_after_closed_bus_connection():
     )
     try:
         focus = make_focus()
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
         conns[0].closed = True
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
         assert len(conns) == 2
     finally:
         worker.close(timeout=1.0)

@@ -1693,7 +1693,7 @@ class Controller:
             return None
         if not isinstance(selection, focus.TextSelection):
             return None
-        start, end, text = selection
+        start, end, text = selection.start, selection.end, selection.text
         if (type(start) is not int or type(end) is not int
                 or not isinstance(text, str)
                 or not 0 <= start < end
