@@ -70,7 +70,10 @@ locale; correction supports the Russian ↔ English pair.
 - **Manual fix.** Double Shift fixes the last word, triple Shift the whole
   phrase. You can pick a single key instead (Right Ctrl, ScrollLock, an F-key).
 - **Fix selection.** Select a phrase typed in the wrong layout, press your
-  key — done. Requires accessible AT-SPI fields; tested in GNOME and KDE.
+  key. The field must be accessible through AT-SPI. In Brave and Firefox
+  editors with a nested paragraph, you can select part of a line. WaySwitch
+  skips the replacement if it cannot verify a single paragraph and the
+  exact selection bounds.
 - **By the start of a word.** If the first four letters clearly belong to
   the other layout (`ghbd` starts no English word but does start «прив…»),
   the prefix can be corrected before Space using native range replacement

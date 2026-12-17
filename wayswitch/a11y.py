@@ -95,6 +95,7 @@ class TextSelection(NamedTuple):
     start: int
     end: int
     text: str
+    paragraph: tuple[str, str] | None = None
 
 
 class _FocusWatch(NamedTuple):
@@ -1065,25 +1066,28 @@ def _read_selection(tree, expected, valid, limit, *,
                 or context.app_ids != expected.app_ids):
             return None
 
+        owner = expected.focus_owner or expected.field
+
         def same_focus():
             if (not _selection_ready(expected, valid, limit)
                     or get_context() != context):
                 return False
             if direct:
-                return (_verify_direct_field(tree, expected, context)
+                return (_verify_direct_field(tree, expected._replace(field=owner), context)
                         and get_context() == context
                         and _selection_ready(expected, valid, limit))
             snap = find_focus(tree, ROOT, context.pid)
             return (snap.app == expected.app and snap.field == expected.field
+                    and snap.focus_owner == expected.focus_owner
                     and snap.password is False and get_context() == context
                     and _selection_ready(expected, valid, limit))
 
-        def metadata():
-            selections = tree.selection_count(expected.field)
+        def metadata(node):
+            selections = tree.selection_count(node)
             if type(selections) is not int or selections != 1:
                 return None
-            count = tree.character_count(expected.field)
-            bounds = tree.selection_range(expected.field)
+            count = tree.character_count(node)
+            bounds = tree.selection_range(node)
             if (type(count) is not int or not 0 <= count <= 0x7FFFFFFF
                     or not isinstance(bounds, (tuple, list)) or len(bounds) != 2):
                 return None
@@ -1093,17 +1097,51 @@ def _read_selection(tree, expected, valid, limit, *,
                 return None
             return count, start, end
 
-        before = metadata()
-        if before is None or not same_focus() or metadata() != before:
+        def paragraph():
+            if (metadata(owner) != (1, 0, 1) or tree.role(owner) != 79
+                    or HYPERTEXT not in (tree.interfaces(owner) or ())
+                    or tree.link_count(owner) != 1):
+                return None
+            link = tree.link(owner, 0)
+            if not link or link[0] != owner[0] or tree.link_range(link) != (0, 1):
+                return None
+            child = tree.link_object(link)
+            if (not child or child[0] != owner[0] or tree.role(child) != 73
+                    or expected.focus_owner and child != expected.field):
+                return None
+            state = tree.state(child)
+            if (not _state_bit(state, EDITABLE) or _state_bit(state, DEFUNCT)
+                    or tree.input_type(child) in (None, "password")
+                    or TEXT not in (tree.interfaces(child) or ())):
+                return None
+            return child
+
+        before = metadata(owner)
+        if before is None or not same_focus() or metadata(owner) != before:
             return None
         _count, start, end = before
-        text = tree.text_range(expected.field, start, end)
+        text = tree.text_range(owner, start, end)
+        child = None
+        # Браузер может выделить объект целиком, а текст отдать только в абзаце.
+        if text == "\ufffc":
+            child = paragraph()
+            if child is None:
+                return None
+            before = metadata(child)
+            if (before is None or not same_focus() or paragraph() != child
+                    or metadata(child) != before):
+                return None
+            _count, start, end = before
+            text = tree.text_range(child, start, end)
+        elif expected.focus_owner:
+            return None
         if (type(text) is not str or len(text) != end - start
-                or "\r" in text or "\n" in text):
+                or "\r" in text or "\n" in text or "\ufffc" in text):
             return None
-        if metadata() != before or not same_focus():
+        if (metadata(child or owner) != before or not same_focus()
+                or child and paragraph() != child):
             return None
-        return TextSelection(start, end, text)
+        return TextSelection(start, end, text, child)
     except Exception:  # noqa: BLE001 — provider failures must not expose selected text
         return None
 
