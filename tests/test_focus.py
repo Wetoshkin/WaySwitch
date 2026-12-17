@@ -2203,3 +2203,14 @@ def test_focus_event_restarts_idle_probe_before_next_key(monkeypatch, focus_bus)
         assert probe.snapshot().app == 'NewEditor'
     finally:
         probe.close(wait=True)
+
+
+@pytest.mark.parametrize("protected", [False, True])
+def test_brave_window_focus_path_skips_large_tab_strip(protected):
+    tree = collection_tree()
+    tree.nodes["app"]["name"] = "Brave Browser"
+    tree.nodes["window"]["kids"].insert(0, "history")
+    tree.focused_path = lambda node: ["document", "editor", "field"] if node == "window" else None
+    if protected:
+        tree.nodes["editor"]["input_type"] = "password"
+    assert a11y.find_focus(tree, "root") == FocusSnapshot("Brave Browser", protected, field="field")

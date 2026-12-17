@@ -562,7 +562,9 @@ def find_focus(tree, root, focused_pid: int = 0, *, hint_pid: int = 0) -> FocusS
             continue
         seen.add(node)
         parents[node] = parent
-        if role == 95 and not native_phase:
+        # В Brave одни вкладки могут исчерпать бюджет до обхода документа.
+        if ((role == 95 and not native_phase)
+                or (node == window and app_name == "Brave Browser")):
             focused_path = getattr(tree, "focused_path", None)
             path = focused_path(node) if callable(focused_path) else None
             if path and depth + len(path) <= MAX_DEPTH and len(path) < remaining[0]:
