@@ -46,13 +46,9 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.9** adds optional snippet expansion on Space and a setting
-> to disable correction text broadcasts. On GNOME, this release fixes
-> correction in nested editors in Brave and Firefox Flatpak and in the
-> Firefox address bar. Plasma 6 users can enable a KWin
-> script to speed up focus detection. GNOME users can try experimental
-> layout confirmation before typing. Log out and back in to load the new
-> GNOME Shell extension.
+> **Version 1.2.10** fixes input field detection in Brave when many tabs
+> are open. In Brave and Firefox Flatpak, you can now change the case or
+> keyboard layout of selected text in editors with a single nested paragraph.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
@@ -656,7 +652,7 @@ Invalid old values produce a configuration error and are not silently changed.
 evdev observes keys passively: the original event still goes to the desktop/app.
 External Pause/ScrollLock shortcuts cannot be detected; Ctrl+P is a GUI shortcut.
 
-WaySwitch 1.2.9 writes schema 5. The first save of a schema 4 configuration
+WaySwitch 1.2.10 writes schema 5. The first save of a schema 4 configuration
 keeps the original in `config.toml.before-schema-5`. Existing backups are
 preserved. Before downgrading, check that the backup uses a schema the
 older version can read.
