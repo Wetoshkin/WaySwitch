@@ -175,21 +175,38 @@ def make_focus(generation=1, app="soffice", app_ids=("libreoffice-writer",)):
     )
 
 
-@pytest.mark.parametrize("app,ident,interfaces,deferred,cancel", [
-    ("Google Chrome", "google-chrome", (a11y.TEXT,), False, False),
-    ("Google Chrome", "google-chrome", (a11y.TEXT,), True, False),
-    ("Google Chrome", "google-chrome", (a11y.TEXT,), True, True),
-    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), False, False),
-    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, False),
-    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, True),
-    ("Firefox", "firefox-beta", (a11y.TEXT, editable.EDITABLE), True, False),
+@pytest.mark.parametrize("app,ident,interfaces,deferred,cancel,role", [
+    ("Google Chrome", "google-chrome", (a11y.TEXT,), False, False, 61),
+    ("Google Chrome", "google-chrome", (a11y.TEXT,), True, False, 61),
+    ("Google Chrome", "google-chrome", (a11y.TEXT,), True, True, 61),
+    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), False, False, 61),
+    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, False, 61),
+    ("Firefox", "firefox", (a11y.TEXT, editable.EDITABLE), True, True, 61),
+    ("Firefox", "firefox-beta", (a11y.TEXT, editable.EDITABLE), True, False, 61),
+    ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 61),
+    ("Firefox", "org.mozilla.firefox.desktop", (a11y.TEXT, editable.EDITABLE), True, True, 61),
+    ("Brave Browser", "brave-browser", (a11y.TEXT,), True, False, 61),
+    ("Brave Browser", "brave-browser", (a11y.TEXT,), True, False, 79),
+    ("Brave Browser", "brave-browser.desktop", (a11y.TEXT,), True, True, 61),
+    ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 11),
+    ("Firefox", "org.mozilla.firefox", (a11y.TEXT, editable.EDITABLE), True, False, 73),
+    ("Brave Browser", "brave-browser", (a11y.TEXT, editable.EDITABLE), True, False, 73),
+    ("Brave Browser", "brave-browser", (a11y.TEXT, editable.EDITABLE), True, True, 73),
 ])
 def test_worker_shell_replace_is_opt_in_and_cancellable(
-        monkeypatch, app, ident, interfaces, deferred, cancel):
+        monkeypatch, app, ident, interfaces, deferred, cancel, role):
     tree = WorkerTree([])
-    tree.nodes[FIELD].update(role=61, app_name=app, interfaces=interfaces)
+    tree.nodes[FIELD].update(role=role, app_name=app, interfaces=interfaces)
     focus = make_focus(app=app, app_ids=(ident,))
-    context = a11y.ShellContext(focus.app_ids, ime_focus=True, pid=123)
+    if role == 73:
+        owner = (FIELD[0], "/editor")
+        focus = focus._replace(focus_owner=owner)
+        tree.nodes[owner] = dict(tree.nodes[FIELD])
+        tree.nodes[FIELD].update(state=(a11y.EDITABLE,))
+        monkeypatch.setattr(a11y, "_caret_field", lambda *_: (FIELD, False))
+    url_bar = role == 79 and ident == "brave-browser"
+    context = a11y.ShellContext(focus.app_ids, ime_focus=True, pid=123,
+                                purpose=5 if url_bar else 0)
     monkeypatch.setattr(a11y, "_same_application", lambda a, b: a == b)
     writes = []
 
@@ -229,6 +246,9 @@ def test_worker_shell_replace_is_opt_in_and_cancellable(
     try:
         replace = worker.replace_deferred_field if deferred else worker.replace_span
         result = replace(focus, "ghbdtn", "привет", lambda: True, Stopped())
+        if url_bar:
+            assert result is None and not writes and not tree.writes
+            return
         assert result == (None if not deferred else editable.SpanResult(
             "aborted" if cancel else "done", not cancel))
         assert tree.writes == []
@@ -361,8 +381,10 @@ def test_worker_reuses_single_connection_in_owner_thread_and_skips_bfs(monkeypat
     )
     try:
         focus = make_focus(generation=1)
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
 
         tree.selections = 0
         tree.nodes[FIELD]["role"] = 73
@@ -405,7 +427,8 @@ def test_worker_provider_service_unknown_does_not_drop_bus_connection():
         focus = make_focus()
         assert worker.read_selection(focus, lambda: True, 300) is None
         tree.selection_range = orig_range
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
         assert len(conns) == 1
         assert not is_bus_closed_error(RuntimeError("org.freedesktop.DBus.Error.ServiceUnknown"))
         assert is_bus_closed_error(RuntimeError("org.freedesktop.DBus.Error.Disconnected"))
@@ -434,9 +457,11 @@ def test_worker_reconnects_after_closed_bus_connection():
     )
     try:
         focus = make_focus()
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
         conns[0].closed = True
-        assert worker.read_selection(focus, lambda: True, 300) == (5, 11, "ghbdtn")
+        assert worker.read_selection(focus, lambda: True, 300) == a11y.TextSelection(
+            5, 11, "ghbdtn")
         assert len(conns) == 2
     finally:
         worker.close(timeout=1.0)

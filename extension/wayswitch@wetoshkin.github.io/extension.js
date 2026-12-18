@@ -40,6 +40,10 @@ const IFACE_XML = `
       <arg type="u" name="hints" direction="out"/>
       <arg type="u" name="pid" direction="out"/>
     </method>
+    <method name="HasLayoutAck"><arg type="b" direction="out"/></method>
+    <method name="BeginLayout"><arg type="u" direction="in"/><arg type="u" direction="in"/></method>
+    <method name="WaitLayout"><arg type="u" direction="in"/><arg type="b" direction="out"/></method>
+    <method name="CancelLayout"><arg type="u" direction="in"/></method>
     <method name="SetLayout"><arg type="u" name="index" direction="in"/></method>
     <method name="TypeText"><arg type="s" name="text" direction="in"/></method>
     <method name="Backspace"><arg type="u" name="count" direction="in"/></method>
@@ -82,6 +86,7 @@ export default class WaySwitchExtension extends Extension {
                 this._daemon = owner;
             },
             () => {
+                this._clearLayout();
                 this._daemon = null;
                 this._invalidateReplacement();
             });
@@ -92,6 +97,8 @@ export default class WaySwitchExtension extends Extension {
         this._changedId = this._ism.connect('current-source-changed', () => {
             this._invalidateReplacement();
             const src = this._ism.currentSource;
+            if (this._layout && this._layout.src !== src)
+                this._clearLayout();
             if (src)
                 this._dbus.emit_signal('LayoutChanged', new GLib.Variant('(u)', [src.index]));
         });
@@ -100,6 +107,7 @@ export default class WaySwitchExtension extends Extension {
     }
 
     disable() {
+        this._clearLayout();
         this._unwatchReplacements();
         for (const [object, id] of this._focusSignals ?? [])
             object.disconnect(id);
@@ -198,6 +206,7 @@ export default class WaySwitchExtension extends Extension {
         ]) {
             if (object) {
                 const id = object.connect(signal, () => {
+                    this._clearLayout();
                     this._invalidateReplacement();
                     this._dbus?.emit_signal('FocusedContextChanged', null);
                 });
@@ -339,6 +348,65 @@ export default class WaySwitchExtension extends Extension {
         im.delete_surrounding(-pending.count, pending.count);
         im.commit(pending.target);
         reply(true);
+    }
+
+    HasLayoutAck() {
+        const km = this._ism.keyboardManager;
+        return Boolean(km?.currentLayout?.id && km.currentLayout.id === this._ism.currentSource?.xkbId &&
+            Object.values(this._ism.inputSources).every(s => s.type === 'xkb'));
+    }
+
+    _clearLayout() {
+        if (this._layout)
+            GLib.Source.remove(this._layout.timer);
+        this._layout = null;
+    }
+
+    BeginLayoutAsync([index, id], invocation) {
+        if (!this._allowed(invocation))
+            return;
+        const src = this._ism.inputSources[index];
+        const win = global.display.focus_window;
+        this._clearLayout();
+        if (!id || !win || !src || !this.HasLayoutAck()) {
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.Failed', 'layout unavailable');
+            return;
+        }
+        const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+            this._layout = null;
+            return GLib.SOURCE_REMOVE;
+        });
+        this._layout = {id, src, win, timer, focus: Main.inputMethod?.currentFocus};
+        try {
+            src.activate(true);
+        } catch {
+            this._clearLayout();
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.Failed', 'activation failed');
+            return;
+        }
+        invocation.return_value(null);
+    }
+
+    WaitLayoutAsync([id], invocation) {
+        if (!this._allowed(invocation))
+            return;
+        const pending = this._layout;
+        let ok = false;
+        if (pending?.id === id) {
+            this._clearLayout();
+            ok = pending.win === global.display.focus_window &&
+                pending.focus === Main.inputMethod?.currentFocus &&
+                pending.src === this._ism.currentSource && this.HasLayoutAck();
+        }
+        invocation.return_value(new GLib.Variant('(b)', [ok]));
+    }
+
+    CancelLayoutAsync([id], invocation) {
+        if (!this._allowed(invocation))
+            return;
+        if (this._layout?.id === id)
+            this._clearLayout();
+        invocation.return_value(null);
     }
 
     SetLayoutAsync([index], invocation) {

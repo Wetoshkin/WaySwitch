@@ -50,6 +50,8 @@ python3Packages.buildPythonApplication {
       ../icons/io.github.Wetoshkin.WaySwitch-paused-symbolic.svg
       ../icons/io.github.Wetoshkin.WaySwitch-kde-symbolic.svg
       ../icons/io.github.Wetoshkin.WaySwitch-paused-kde-symbolic.svg
+      ../kde-kwin/wayswitch/metadata.json
+      ../kde-kwin/wayswitch/contents/code/main.js
       ../kde/io.github.Wetoshkin.wayswitch/metadata.json
       ../kde/io.github.Wetoshkin.wayswitch/contents/ui/main.qml
       (../../extension + "/wayswitch@wetoshkin.github.io/metadata.json")
@@ -95,6 +97,8 @@ python3Packages.buildPythonApplication {
     mkdir -p "$out/share/gnome-shell/extensions" "$out/share/plasma/plasmoids"
     cp -r extension/wayswitch@wetoshkin.github.io "$out/share/gnome-shell/extensions/"
     cp -r packaging/kde/io.github.Wetoshkin.wayswitch "$out/share/plasma/plasmoids/"
+    mkdir -p "$out/share/kwin/scripts"
+    cp -r "packaging/kde-kwin/wayswitch" "$out/share/kwin/scripts/"
     install -Dm644 LICENSE "$out/share/licenses/wayswitch/LICENSE"
     install -Dm644 wayswitch/data/LICENSE "$out/share/licenses/wayswitch/DATA-LICENSE"
   '';

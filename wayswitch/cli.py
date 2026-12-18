@@ -218,6 +218,8 @@ def _waybar(*, no_flash: bool = False) -> int:
                 flash("undone", state["flash"].original, state["flash"].fixed)
             else:
                 emit()
+        elif signal == "CorrectedMetaV2":
+            flash("meta", "", "")
         elif signal == "Corrected":
             original, fixed, _manual = params.unpack()
             flash("fixed", original, fixed)

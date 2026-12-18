@@ -30,7 +30,7 @@ from wayswitch.actuator import (
 from wayswitch.buffer import InputBuffer, KeyPress
 from wayswitch.config import Config, apps_path
 from wayswitch.detector import SENSITIVITY, Detector
-from wayswitch.editable import is_firefox_app_name, libreoffice_component
+from wayswitch.editable import is_firefox_app_name, libreoffice_component, shell_browser
 from wayswitch.gesture import ShiftGesture, TapKeyGesture
 from wayswitch.learning import (
     COUNT_LIMIT,
@@ -150,6 +150,7 @@ class Controller:
         self.detector = detector
         self.backend = backend
         self.typist = typist
+        self.snippets = {}
         self.native_replacer = native_replacer
         self.deferred_native_replacer = deferred_native_replacer
         self.selection_reader = selection_reader
@@ -325,6 +326,7 @@ class Controller:
             "layout": self._layout_alphabet(),
             "layout_supported": self._groups() is not None,
             "auto_correct": self.config.general.auto_correct,
+            "corrected_text": self.config.privacy.corrected_text,
             "corrections_total": self.stats["corrections"],
             "manual_total": self.stats["manual"],
             "undo_total": self.stats["undo"],
@@ -501,10 +503,11 @@ class Controller:
         if self.probe is None or isinstance(self.probe, focus.NullProbe):
             return "skip", None
         guarded = self._focus_guard_active()
-        prepare_kde = (auto and self.config.general.auto_correct and not guarded
-                       and self.backend.name == "kde"
-                       and self.deferred_native_replacer is not None and self.buffer.is_empty())
-        if not guarded and not prepare_kde:
+        prepare_native = (auto and self.config.general.auto_correct and not guarded
+                          and self.deferred_native_replacer is not None and self.buffer.is_empty())
+        prepare_kde = prepare_native and self.backend.name == "kde"
+        prepare_browser = prepare_native and self.backend.name == "shell"
+        if not guarded and not prepare_kde and not prepare_browser:
             return "skip", None
         try:
             snap = self.probe.snapshot()
@@ -512,6 +515,8 @@ class Controller:
             log.warning("снимок фокуса недоступен (%s)", type(exc).__name__)
             return "rejected", None
         now = self.clock()
+        if prepare_browser and not shell_browser(snap):
+            return "skip", None
         firefox = is_firefox_app_name(snap.app)
         if snap.protection(now) is False and not (prepare_kde and firefox and not snap.field):
             # Фокус и так свежий и доверенный: заново будить нечего.
@@ -1241,6 +1246,25 @@ class Controller:
                     and self.detector.is_excluded(target.core)):
                 self.context.append(None)
                 return
+        if self.config.general.snippets_enabled and self.snippets and code == kc.KEY_SPACE:
+            for group in (current, other):
+                typed = self.keymap.decode(keys, group)
+                snippet = self.snippets.get(typed.casefold())
+                if snippet is None:
+                    continue
+                if self._secret_focus() or self.native_replacer is None:
+                    return
+                text, offset = snippet.expand(typed)
+                for target_group in (current, other):
+                    if keys_for_typing(text, target_group, self.keymap,
+                                       self.buffer.caps) is not None:
+                        self._schedule_fix(keys, 1, target_group, text, manual=False,
+                                           reason="snippet", group_before=current,
+                                           switch=target_group != current,
+                                           trigger=(device_id, code),
+                                           cursor=offset)
+                        break
+                return
         punct = self.detector.punct_fix(keys, current, other) \
             if self.config.general.punct_fix else None
         if punct:
@@ -1309,6 +1333,11 @@ class Controller:
             return
         if self._focus_blocks():
             return
+        if self.config.general.snippets_enabled and self.snippets:
+            for group in (current, other):
+                prefix = self.keymap.decode(keys, group).casefold()
+                if any(key.startswith(prefix) for key in self.snippets):
+                    return
         target = self.detector.early_url_target(keys, current, other)
         if target:
             self._schedule_fix(keys, 0, other, target, manual=False, reason="url-early",
@@ -1686,7 +1715,7 @@ class Controller:
             return None
         if not isinstance(selection, focus.TextSelection):
             return None
-        start, end, text = selection
+        start, end, text = selection.start, selection.end, selection.text
         if (type(start) is not int or type(end) is not int
                 or not isinstance(text, str)
                 or not 0 <= start < end
@@ -2005,7 +2034,7 @@ class Controller:
                       trigger: tuple[int, int] | None = None,
                       done: Callable[[bool, bool], None] | None = None,
                       span: bool = False, caps_off: bool = False, secret: bool = False,
-                      source_text: str | None = None) -> None:
+                      source_text: str | None = None, cursor: int | None = None) -> None:
         """Отложить _apply_fix через self.schedule.
 
         Решение принято по снимку буфера; к моменту исполнения пользователь
@@ -2026,13 +2055,19 @@ class Controller:
                          and capture_focus[2] is not None and capture_focus[-1] is False
                          and capture_owner is not None
                          and is_firefox_app_name(capture_owner[1]))
+        # Browser editors may expose the field only after the first key. Keep the
+        # word private while waiting for a verified replacement in the same field.
+        browser_field = (secret and self.backend.name == "shell" and capture_focus is not None
+                         and capture_focus[2] is not None and capture_focus[-1] is False
+                         and capture_owner is not None
+                         and shell_browser(focus.FocusSnapshot(app_ids=capture_owner[3])))
         if firefox_field:
             refresh = getattr(self.probe, "refresh", None)
             if refresh is not None:
                 refresh()
         ordered = (self.deferred_native_replacer is not None
                    and not (manual or whole_phrase or span or caps_off)
-                   and (not secret or firefox_field)
+                   and (not secret or firefox_field or browser_field)
                    and tail > 0)
         quiet_interval = 0.060
         wait_until = (self.clock() + 0.45 if ordered and self.schedule_later is not None
@@ -2053,6 +2088,13 @@ class Controller:
                     self._focus_wait_boundary = True
                 if self.busy:
                     log.info("исправление %s отменено: другое исправление в работе", reason)
+                    return
+                if cursor is not None and (
+                        secret or not self.config.general.snippets_enabled
+                        or self._context_epoch != capture_epoch
+                        or self._last_edit_at != capture_edit
+                        or self.buffer.phrase() != capture_phrase
+                        or self._buffer_focus != capture_focus):
                     return
                 if whole_phrase and self.buffer.expire(self.clock()):
                     log.info("исправление %s отменено: фраза устарела", reason)
@@ -2116,7 +2158,8 @@ class Controller:
                                      whole_phrase=whole_phrase, switch=switch, trigger=trigger,
                                      span=fix_span, caps_off=caps_off, secret=secret,
                                      outcome=outcome,
-                                     source_text=fix_source, deferred_native=deferred_native)
+                                     source_text=fix_source, deferred_native=deferred_native,
+                                     cursor=cursor)
                 if (not ok and outcome.get("retry_native") and wait_until is not None
                         and self.schedule_later is not None
                         and self.clock() + quiet_interval <= max(
@@ -2300,7 +2343,7 @@ class Controller:
                    trigger: tuple[int, int] | None = None, span: bool = False,
                    caps_off: bool = False, secret: bool = False,
                    outcome: dict | None = None, source_text: str | None = None,
-                   deferred_native: bool = False) -> bool:
+                   deferred_native: bool = False, cursor: int | None = None) -> bool:
         # Бэкенд может ошибаться насчёт текущей раскладки (IBus на GNOME 46+).
         # Проверяем ДО плана: после Backspace-ов откатывать уже нечего.
         if self._groups() is None or self.backend.current() != group_before:
@@ -2317,7 +2360,8 @@ class Controller:
             log.warning("не могу набрать текст в группе %s", target_group)
             return False
         # До границы слова человек продолжает печатать: клавиатурная замена не атомарна.
-        needs_native = self._provisional_binding or reason in {"early", "url-early"}
+        needs_native = (cursor is not None or self._provisional_binding
+                        or reason in {"early", "url-early"})
         guarded_span = deferred_native and (span or secret)
         plan.require_verified = guarded_span or needs_native
         plan.allow_guarded_keys = guarded_span and not needs_native
@@ -2340,6 +2384,12 @@ class Controller:
             self._uncertain_generation = None
         secret = secret or self._secret_focus()
         outcome = {} if outcome is None else outcome
+        replacer = self.deferred_native_replacer if deferred_native else self.native_replacer
+        if cursor is not None:
+            from functools import partial
+            if secret or not plan.focus or not plan.focus.field or self.native_replacer is None:
+                return False
+            replacer = partial(self.native_replacer, cursor=cursor)
         outcome["secret"] = secret
         expired_phrase = False
 
@@ -2394,8 +2444,7 @@ class Controller:
                                  native_append=self._native_append_count,
                                  native_focus=self._native_focus_snapshot,
                                  before_write=before_write if whole_phrase else None,
-                                 native_replacer=(self.deferred_native_replacer if deferred_native
-                                                  else self.native_replacer))
+                                 native_replacer=replacer)
         except Exception as exc:  # noqa: BLE001 — execute сам ловит, это страховка
             log.error("исправление %s: ошибка %s", reason, type(exc).__name__)
             result = "failed"
@@ -2502,6 +2551,10 @@ class Controller:
                                          end=fixed_end,
                                          early=reason == "early", secret=secret,
                                          original_text=original)
+        if cursor is not None:
+            self.buffer.reset()
+            self._clear_context()
+            self._last_fix = None
         if replay:
             # Текст уже в приложении; восстанавливаем только учёт нажатий и отмену.
             self.buffer.restore_held(self._busy_held)
