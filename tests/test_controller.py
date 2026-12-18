@@ -2285,6 +2285,44 @@ def test_ordered_native_keeps_first_decision_when_next_word_already_started(env,
     assert ctrl.stats["undo"] == 1
 
 
+def test_shell_waits_for_empty_brave_editor(env):
+    class BrowserProbe(FieldProbe):
+        def snapshot(self):
+            if not self.visible:
+                return FocusSnapshot(app_ids=self.app_ids, taken_at=self.clock())
+            return super().snapshot()
+
+    ctrl = env["ctrl"]
+    ctrl.config.general.skip_password_fields = False
+    env["backend"].name = "shell"
+    probe = BrowserProbe(env["clock"], app="Brave Browser", app_ids=("brave-browser",))
+    probe.visible = False
+    ctrl.set_probe(probe)
+    ctrl.deferred_native_replacer = RecordingReplacer()
+    ctrl.sleep = lambda _delay: setattr(probe, "visible", True)
+    type_text(env, "g")
+    assert probe.visible
+
+
+def test_shell_browser_first_word_stays_private_after_late_focus(env):
+    ctrl = env["ctrl"]
+    ctrl.config.general.skip_password_fields = False
+    env["backend"].name = "shell"
+    probe = FieldProbe(env["clock"], app="Brave Browser", app_ids=("brave-browser",))
+    ctrl.set_probe(probe)
+    native = RecordingReplacer()
+    ctrl.deferred_native_replacer = native
+    queue = deferred(env)
+    probe.visible = False
+    type_text(env, "g")
+    probe.visible = True
+    type_text(env, "hbdtn ")
+    drain(queue)
+    assert native.native == [("ghbdtn ", "привет ")]
+    assert env["typist"].taps() == []
+    assert env["corrected"] == []
+
+
 def test_deferred_first_word_precedes_later_word_decision(env):
     ctrl = env["ctrl"]
     ctrl.set_probe(FieldProbe(env["clock"]))
@@ -2534,3 +2572,27 @@ def test_compositor_modal_drops_pending_correction_and_waits_for_a_fresh_field(e
     assert statuses[-1]["active"]
     type_text(env, "ghbdtn ")
     assert env["corrected"] == [("ghbdtn", "привет", False)]
+
+
+def test_unlock_mid_word_never_corrects_only_the_suffix(env):
+    ctrl = env["ctrl"]
+    ctrl.set_locked(True)
+    type_text(env, "a")
+    assert not ctrl.buffer.current_word()
+    ctrl.set_locked(False)
+    type_text(env, "ghbdtn ")
+    assert not env["typist"].taps()
+    type_text(env, "ghbdtn ")
+    assert ctrl.stats["corrections"] == 1
+
+
+@pytest.mark.parametrize("boundary", [kc.KEY_SPACE, kc.KEY_ENTER])
+def test_word_finished_while_locked_does_not_suppress_first_new_word(env, boundary):
+    ctrl = env["ctrl"]
+    ctrl.screen_locked = lambda: ctrl.locked
+    ctrl.set_locked(True)
+    type_text(env, "a")
+    tap(env, boundary)
+    ctrl.set_locked(False)
+    type_text(env, "ghbdtn ")
+    assert ctrl.stats["corrections"] == 1

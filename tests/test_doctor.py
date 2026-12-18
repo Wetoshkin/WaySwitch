@@ -288,3 +288,22 @@ def test_old_extension_does_not_block_onboarding(ru_locale):
     assert rows[0].action == "extension" and texts.onboarding_blocking(rows)
     # Совет в doctor и на экране — про новый вход, а не про «включить».
     assert "войдите снова" in doctor._(doctor.EXTENSION_STATES["outdated"][3])
+
+
+@pytest.mark.parametrize("version,rule,risk", [
+    ("2.5.0", "*", True),
+    ("2.4.3", "* # all", True),
+    ("2.5.0", "*\n-0fac:0001", False),
+    ("2.5.0", "*\n-0fac:0001:95191e59", False),
+    ("2.5.0", "0001:0001", False),
+    ("2.6.0", "*", False),
+])
+def test_keyd_wildcard_diagnostic(version, rule, risk, tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: name)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: SimpleNamespace(
+        stdout=f"keyd v{version} ()".encode()))
+    (tmp_path / "default.conf").write_text(f"[ids]\n{rule}\n[main]\n*\n")
+    assert doctor._keyd_risk(tmp_path) is risk

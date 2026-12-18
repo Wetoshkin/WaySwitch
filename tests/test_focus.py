@@ -1366,6 +1366,45 @@ def editable_tree(**field):
     return DictTree(nodes)
 
 
+def test_kwin_hint_requires_active_window_and_ignores_stale_focus():
+    tree = editable_tree()
+    tree.nodes["window"]["state"] = ()
+    assert a11y.find_focus(tree, "root", hint_pid=123) == FocusSnapshot()
+    tree.nodes["root"]["kids"].append("other")
+    tree.nodes["other"] = dict(name="Other", pid=456, kids=["active"])
+    tree.nodes["active"] = dict(state=(a11y.ACTIVE,), kids=["new"])
+    tree.nodes["new"] = tree.nodes["field"].copy()
+    assert a11y.find_focus(tree, "root", hint_pid=123).field == "new"
+    assert a11y.find_focus(tree, "root", hint_pid=456).field == "new"
+
+
+def test_kwin_sender_restart_order_expiry_and_invalid_activation():
+    clock = Clock()
+    probe = a11y.AtspiProbe(clock=clock, query=lambda: FocusSnapshot())
+    probe.kwin_owner(":1")
+    report = probe.report_window
+    assert not report(":1", 1, "1", "42", "App")
+    assert not report(":2", "1", "1", "42", "App")
+    assert report(":1", "1", "1", "42", "App")
+    assert probe.hint_pid() == 42
+    assert not report(":1", "1", "1", "43", "App")
+    assert report(":1", "2", "1", "44", "")
+    assert not report(":1", "1", "2", "42", "App")
+    assert probe.hint_pid() == 44
+    clock.now += 2
+    assert not probe.hint_pid()
+    assert report(":1", "2", "2", "123", "")
+    assert not report(":1", "2", "3", "-1", "")
+    assert not probe.hint_pid()
+    assert report(":1", "2", "4", "123", "")
+    probe.kwin_owner(":2")
+    assert not probe.hint_pid()
+    assert not report(":1", "2", "5", "123", "")
+    assert report(":2", "1", "1", "8", "App")
+    assert report(":2", "1", "2", "0", "")
+    assert not probe.hint_pid()
+
+
 def test_plasma_keyboard_active_window_does_not_hide_kate():
     tree = editable_tree()
     tree.nodes["app"]["name"] = "kate"
@@ -2164,3 +2203,60 @@ def test_focus_event_restarts_idle_probe_before_next_key(monkeypatch, focus_bus)
         assert probe.snapshot().app == 'NewEditor'
     finally:
         probe.close(wait=True)
+
+
+@pytest.mark.parametrize("protected", [False, True])
+def test_brave_window_focus_path_skips_large_tab_strip(protected):
+    tree = collection_tree()
+    tree.nodes["app"]["name"] = "Brave Browser"
+    tree.nodes["window"]["kids"].insert(0, "history")
+    tree.focused_path = lambda node: ["document", "editor", "field"] if node == "window" else None
+    if protected:
+        tree.nodes["editor"]["input_type"] = "password"
+    assert a11y.find_focus(tree, "root") == FocusSnapshot("Brave Browser", protected, field="field")
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_kde_alt_tab_waits_for_new_field_before_binding_queued_letters(changed, monkeypatch):
+    probe = FakeProbe(Clock(), app="Firefox")
+    env = make_env(probe=probe, apps=[])
+    ctrl = env["ctrl"]
+    env["backend"].name = "kde"
+    ctrl.deferred_native_replacer = lambda *args: None
+    current = FocusSnapshot("Firefox", False, 100, field=("app", "old"))
+
+    def invalidate():
+        nonlocal current
+        current = FocusSnapshot()
+
+    probe.snapshot = lambda: current
+    probe.invalidate = invalidate
+    ctrl.on_key(kc.KEY_LEFTALT, 1, 1)
+    press(env, kc.KEY_TAB)
+    ctrl.on_key(kc.KEY_LEFTALT, 0, 1)
+    assert current.field is None
+    keys = keys_for_text(env["km"], "gh", US)
+    calls = []
+    monkeypatch.setattr(time, "monotonic", env["clock"])
+
+    def pump():
+        nonlocal current
+        calls.append(1)
+        if len(calls) == 1:
+            ctrl.on_key(keys[1].code, 1, 1)
+            ctrl.on_key(keys[1].code, 0, 1)
+            env["clock"].now += .4  # Firefox ESR ещё опрашивает новое окно
+        else:
+            if changed:
+                ctrl.on_click()
+            current = FocusSnapshot("Firefox", False, 101, field=("app", "new"))
+
+    ctrl.pump = pump
+    ctrl.sleep = lambda _: None
+    press(env, keys[0].code)
+    assert len(calls) == 2
+    if changed:
+        assert ctrl._skip_word and not env["typist"].taps()
+    else:
+        assert ctrl._buffer_focus[2] == ("app", "new")
+        assert [k.code for k in ctrl.buffer.current_word()] == [k.code for k in keys]

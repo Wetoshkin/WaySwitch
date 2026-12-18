@@ -39,9 +39,11 @@
 
 ## Переход настроек и откат
 
-Схема конфига 1 читается; сохранение использует схему 2. Перед первым
-переходом исходный файл сохраняется в `config.toml.before-schema-2`.
-Для отката на версию, которая не понимает схему 2, восстановите эту копию.
+WaySwitch 1.2.10 читает схемы 1–5 и сохраняет настройки в схеме 5.
+Резервная копия создаётся при первом сохранении старого файла.
+Перед откатом выберите копию, совместимую с прежней версией.
+[Как проверить и восстановить настройки](updates.md#откат-настроек).
+
 Обучение после двойного Shift учитывается после завершения серии жеста;
 тройной Shift не сохраняет промежуточное исправление последнего слова.
 
@@ -80,6 +82,7 @@ GUI and daemon writes share a lock, reread the file and replace it atomically;
 one previous copy is kept in `learned_words.bak`. An external editor can still
 race the last check and replacement. A crash may leave `learned_words.lock`;
 remove it only after closing Preferences and stopping the daemon.
-Configuration schema 1 remains readable; saving writes schema 2 and keeps the
-original in `config.toml.before-schema-2`. Version 1.2.0 cannot read schema 2,
-so restore that backup before downgrading.
+WaySwitch 1.2.10 reads schemas 1–5 and saves schema 5. The first save of a
+schema 4 file keeps the original in `config.toml.before-schema-5` unless that
+backup already exists. Before downgrading, save a separate copy of the current
+file and check that the backup uses a schema the older version can read.

@@ -95,6 +95,7 @@ class TextSelection(NamedTuple):
     start: int
     end: int
     text: str
+    paragraph: tuple[str, str] | None = None
 
 
 class _FocusWatch(NamedTuple):
@@ -169,7 +170,10 @@ class AtspiProbe:
         self._poll = poll_sec
         self._clock = clock
         # В тестах query() также может вернуть пару (приложение, защищённый ввод).
-        self._query = query or query_focus
+        self._query = query or self._query_window
+        self._kwin_owner = None
+        self._activation = (0, 0)
+        self._hint = (0, 0.0)
         self._watch_real_focus = query is None
         self._watcher: _FocusWatch | None = None
         self._lock = threading.Lock()
@@ -182,6 +186,39 @@ class AtspiProbe:
         self._last_activity: float | None = None
 
     # --- публичное ----------------------------------------------------------
+
+    def kwin_owner(self, owner):
+        if self._kwin_owner != owner:
+            self._kwin_owner = owner
+            if self._activation != (0, 0):
+                self._activation = (0, 0)
+                self._hint = (0, 0.0)
+                self.invalidate()
+
+    def report_window(self, sender, epoch, serial, pid, app):
+        if not sender or sender != self._kwin_owner:
+            return False
+        if not all(isinstance(v, str) for v in (epoch, serial, pid, app)):
+            return False
+        if not all(v.isascii() and v.isdecimal() and len(v) <= 16 for v in (epoch, serial)):
+            return False
+        order = int(epoch), int(serial)
+        if min(order) <= 0 or order <= self._activation:
+            return False
+        self._activation = order
+        valid = (pid.isascii() and pid.isdecimal() and len(pid) <= 10
+                 and int(pid) <= 0xffffffff and len(app) <= 256)
+        self._hint = (int(pid) if valid else 0, self._clock())
+        self.invalidate()
+        return valid
+
+    def hint_pid(self):
+        pid, received = self._hint
+        return pid if self._clock() - received < 1.5 else 0
+
+    def _query_window(self):
+        pid = self.hint_pid()
+        return query_focus(hint_pid=pid) if pid else query_focus()
 
     def snapshot(self) -> FocusSnapshot:
         with self._lock:
@@ -440,12 +477,25 @@ def _same_application(pid, focused_pid):
     return instance is not None and instance == _flatpak_instance(focused_pid)
 
 
-def find_focus(tree, root, focused_pid: int = 0) -> FocusSnapshot:
+def _ordered_apps(tree, apps, hint_pid):
+    if not hint_pid:
+        yield from apps
+        return
+    deferred = []
+    for app in apps[:MAX_NODES]:
+        if tree.pid(app) == hint_pid:
+            yield app
+        else:
+            deferred.append(app)
+    yield from deferred
+
+
+def find_focus(tree, root, focused_pid: int = 0, *, hint_pid: int = 0) -> FocusSnapshot:
     """Обход подтверждённого окна: редактируемое поле либо защищённый ввод."""
     active = None
     scoped = None
     remaining = [MAX_NODES]
-    for app in tree.children(root) or []:
+    for app in _ordered_apps(tree, tree.children(root) or [], hint_pid):
         remaining[0] -= 1
         if remaining[0] <= 0:
             return FocusSnapshot()
@@ -513,7 +563,9 @@ def find_focus(tree, root, focused_pid: int = 0) -> FocusSnapshot:
             continue
         seen.add(node)
         parents[node] = parent
-        if role == 95 and not native_phase:
+        # В Brave одни вкладки могут исчерпать бюджет до обхода документа.
+        if ((role == 95 and not native_phase)
+                or (node == window and app_name == "Brave Browser")):
             focused_path = getattr(tree, "focused_path", None)
             path = focused_path(node) if callable(focused_path) else None
             if path and depth + len(path) <= MAX_DEPTH and len(path) < remaining[0]:
@@ -766,6 +818,10 @@ class _DbusTree:
     def caret(self, node):
         return self._property(node, TEXT, "CaretOffset")
 
+    def set_caret(self, node, offset):
+        got = self._call(node, TEXT, "SetCaretOffset", self._GLib.Variant("(i)", (offset,)), "(b)")
+        return bool(got and got[0])
+
     def character_count(self, node):
         return self._property(node, TEXT, "CharacterCount")
 
@@ -930,7 +986,7 @@ def query_shell_app_ids() -> tuple[str, ...]:
         return ()
 
 
-def query_focus() -> FocusSnapshot:
+def query_focus(*, hint_pid=0) -> FocusSnapshot:
     """Приложение в фокусе и признак защищённого ввода (блокирует на D-Bus)."""
     global _CONN
     context = query_shell_context()
@@ -940,7 +996,12 @@ def query_focus() -> FocusSnapshot:
         return FocusSnapshot(context.app_ids[0] if context.app_ids else "gnome-shell", True,
                              app_ids=context.app_ids)
     try:
-        snap = find_focus(_DbusTree(_a11y_connection()), ROOT, context.pid)
+        tree = _DbusTree(_a11y_connection())
+        if hint_pid and not context.pid:
+            # KWin меняет только порядок обхода. Флаг ACTIVE остаётся обязательным.
+            snap = find_focus(tree, ROOT, hint_pid=hint_pid)
+        else:
+            snap = find_focus(tree, ROOT, context.pid)
     except Exception:
         _CONN = None  # шина доступности перезапустилась — пересоздадим
         if not context.app_ids:
@@ -1005,25 +1066,28 @@ def _read_selection(tree, expected, valid, limit, *,
                 or context.app_ids != expected.app_ids):
             return None
 
+        owner = expected.focus_owner or expected.field
+
         def same_focus():
             if (not _selection_ready(expected, valid, limit)
                     or get_context() != context):
                 return False
             if direct:
-                return (_verify_direct_field(tree, expected, context)
+                return (_verify_direct_field(tree, expected._replace(field=owner), context)
                         and get_context() == context
                         and _selection_ready(expected, valid, limit))
             snap = find_focus(tree, ROOT, context.pid)
             return (snap.app == expected.app and snap.field == expected.field
+                    and snap.focus_owner == expected.focus_owner
                     and snap.password is False and get_context() == context
                     and _selection_ready(expected, valid, limit))
 
-        def metadata():
-            selections = tree.selection_count(expected.field)
+        def metadata(node):
+            selections = tree.selection_count(node)
             if type(selections) is not int or selections != 1:
                 return None
-            count = tree.character_count(expected.field)
-            bounds = tree.selection_range(expected.field)
+            count = tree.character_count(node)
+            bounds = tree.selection_range(node)
             if (type(count) is not int or not 0 <= count <= 0x7FFFFFFF
                     or not isinstance(bounds, (tuple, list)) or len(bounds) != 2):
                 return None
@@ -1033,17 +1097,51 @@ def _read_selection(tree, expected, valid, limit, *,
                 return None
             return count, start, end
 
-        before = metadata()
-        if before is None or not same_focus() or metadata() != before:
+        def paragraph():
+            if (metadata(owner) != (1, 0, 1) or tree.role(owner) != 79
+                    or HYPERTEXT not in (tree.interfaces(owner) or ())
+                    or tree.link_count(owner) != 1):
+                return None
+            link = tree.link(owner, 0)
+            if not link or link[0] != owner[0] or tree.link_range(link) != (0, 1):
+                return None
+            child = tree.link_object(link)
+            if (not child or child[0] != owner[0] or tree.role(child) != 73
+                    or expected.focus_owner and child != expected.field):
+                return None
+            state = tree.state(child)
+            if (not _state_bit(state, EDITABLE) or _state_bit(state, DEFUNCT)
+                    or tree.input_type(child) in (None, "password")
+                    or TEXT not in (tree.interfaces(child) or ())):
+                return None
+            return child
+
+        before = metadata(owner)
+        if before is None or not same_focus() or metadata(owner) != before:
             return None
         _count, start, end = before
-        text = tree.text_range(expected.field, start, end)
+        text = tree.text_range(owner, start, end)
+        child = None
+        # Браузер может выделить объект целиком, а текст отдать только в абзаце.
+        if text == "\ufffc":
+            child = paragraph()
+            if child is None:
+                return None
+            before = metadata(child)
+            if (before is None or not same_focus() or paragraph() != child
+                    or metadata(child) != before):
+                return None
+            _count, start, end = before
+            text = tree.text_range(child, start, end)
+        elif expected.focus_owner:
+            return None
         if (type(text) is not str or len(text) != end - start
-                or "\r" in text or "\n" in text):
+                or "\r" in text or "\n" in text or "\ufffc" in text):
             return None
-        if metadata() != before or not same_focus():
+        if (metadata(child or owner) != before or not same_focus()
+                or child and paragraph() != child):
             return None
-        return TextSelection(start, end, text)
+        return TextSelection(start, end, text, child)
     except Exception:  # noqa: BLE001 — provider failures must not expose selected text
         return None
 
