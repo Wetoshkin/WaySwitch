@@ -58,7 +58,8 @@ def is_firefox_app_name(app: str | None) -> bool:
 
 
 def is_firefox(focus):
-    return any(app.casefold().removesuffix(".desktop") in {"firefox", "firefox-beta"}
+    return any(app.casefold().removesuffix(".desktop") in {
+                   "firefox", "firefox-beta", "org.mozilla.firefox"}
                for app in focus.app_ids)
 
 
@@ -309,7 +310,7 @@ def _prepare_anchor(tree, focus, source, stopped):
 
 
 def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
-                     anchor=None) -> SpanResult:
+                     anchor=None, cursor=None) -> SpanResult:
     attempted = False
     try:
         node = focus.field
@@ -437,6 +438,12 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
             first = len(events)
         if not append_only():
             return SpanResult("aborted")
+        if cursor is not None and (
+                not 0 <= cursor <= len(target) or case_changed or _physical_count(stopped) != 0
+                or tree.selection_count(node) != 0 or tree.caret(node) != caret
+                or not tree.set_caret(node, caret) or tree.caret(node) != caret
+                or read(start, caret) != source or not safe()):
+            return SpanResult("aborted")
         if commit() is False:
             return SpanResult("aborted")
         attempted = True
@@ -463,6 +470,12 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
         if read(start, start + len(target)) != target:
             return SpanResult("failed", True)
         if not confirmed(second, combined, target, "delete", len(source), delete_count):
+            return SpanResult("failed", True)
+        if cursor is not None and (
+                not safe() or _physical_count(stopped) != 0 or tree.selection_count(node) != 0
+                or tree.caret(node) != start + len(target)
+                or not tree.set_caret(node, start + cursor)
+                or tree.caret(node) != start + cursor or not safe()):
             return SpanResult("failed", True)
         return SpanResult("done", True, source if case_changed else None,
                           target if case_changed else None)
@@ -550,7 +563,7 @@ def _field_guard(tree, focus, context, stopped, context_provider=None, *, roles=
                 return _ABORT
             owner = focus.focus_owner if nested_keyboard else None
             if owner is not None:
-                # Firefox places focus on the editor and the caret in its embedded text.
+                # Browsers place focus on the editor and the caret in its embedded text.
                 if (owner[0] != node[0] or not a11y._state_bit(tree.state(owner), a11y.FOCUSED)
                         or tree.selection_count(owner) != 0
                         or a11y._caret_field(tree, owner, {}, [a11y.MAX_NODES], 0)
@@ -625,21 +638,34 @@ def _plain_field_ready(focus, source, target, stopped):
     return True
 
 
+def shell_browser(focus):
+    return is_firefox(focus) or any(app.casefold().removesuffix(".desktop") in {
+        "google-chrome", "google-chrome-beta", "google-chrome-unstable",
+        "chromium", "chromium-browser", "com.google.chrome",
+        "org.chromium.chromium", "brave-browser"} for app in focus.app_ids)
+
+
 def _replace_shell_with_tree(tree, focus, source, target, commit, stopped, shell,
                              *, context_provider, before_write):
-    if (not _plain_field_ready(focus, source, target, stopped)
-            or not is_firefox(focus) and not any(app.casefold().removesuffix(".desktop") in {
-                "google-chrome", "google-chrome-beta", "google-chrome-unstable",
-                "chromium", "chromium-browser", "com.google.chrome",
-                "org.chromium.chromium"} for app in focus.app_ids)):
+    if not _plain_field_ready(focus, source, target, stopped) or not shell_browser(focus):
         return None
     attempted = False
     try:
         context = context_provider()
         if context is None or not context.app_ids or context.protected():
             return SpanResult(ABORTED)
+        # Brave's URL bar does not provide surrounding text to GNOME IME.
+        if context.purpose == 5 and any(
+                app.casefold().removesuffix(".desktop") == "brave-browser"
+                for app in focus.app_ids):
+            return None
+        roles = (61, 79, 85)
+        if focus.focus_owner is not None:
+            roles += (73, 83)
+        elif is_firefox(focus):
+            roles += (11,)  # Firefox exposes its address bar as an editable combo box.
         check = _field_guard(tree, focus, context, stopped, context_provider,
-                             roles=(61, 79, 85), require_editable=False)
+                             roles=roles, require_editable=False, nested_keyboard=True)
         if check() != _OK:
             return SpanResult(ABORTED)
         node = focus.field
@@ -726,7 +752,7 @@ def _keyboard_source_matches(tree, focus, source, stopped, context_provider) -> 
 
 
 def _replace_field_with_tree(tree, focus, source, target, commit, stopped, events,
-                             *, context_provider=None):
+                             *, context_provider=None, cursor=None):
     if not _plain_field_ready(focus, source, target, stopped):
         return None
     interfaces = tree.interfaces(focus.field)
@@ -747,7 +773,7 @@ def _replace_field_with_tree(tree, focus, source, target, commit, stopped, event
     if anchor is None:
         return SpanResult("aborted")
     return _replace_checked(tree, focus, source, target, commit, stopped, events,
-                            lambda: check() == _OK, anchor=anchor)
+                            lambda: check() == _OK, anchor=anchor, cursor=cursor)
 
 
 def _try_replace_field(focus, source, target, commit, stopped):

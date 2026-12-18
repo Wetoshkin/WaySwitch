@@ -11,6 +11,7 @@ WaySwitch использует пространство имён своего Gi
 | AppImage | `io.github.Wetoshkin.WaySwitch.AppImage` |
 | Расширение GNOME | `wayswitch@wetoshkin.github.io` |
 | Виджет KDE | `io.github.Wetoshkin.wayswitch` |
+| Апплет COSMIC Panel (файл запуска) | `io.github.Wetoshkin.WaySwitch.CosmicApplet.desktop` |
 
 Это локальные технические идентификаторы, а не адреса почты или серверов.
 Настройки, исключения и звуки по-прежнему находятся в `~/.config/wayswitch`.

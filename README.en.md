@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/Budgie-Wayland-7a8a5e?style=flat-square" alt="Budgie through labwc/Wayfire">
   <img src="https://img.shields.io/badge/LXQt-Wayland-7a8a5e?style=flat-square" alt="LXQt through labwc/Wayfire">
   <a href="#status"><img src="https://img.shields.io/badge/Umbriel-IPC-7a8a5e?style=flat-square" alt="Umbriel — native IPC"></a>
-  <a href="#status"><img src="https://img.shields.io/badge/NixOS-build_tested-c67139?style=flat-square" alt="NixOS — build tested, graphical session untested"></a>
+  <a href="#status"><img src="https://img.shields.io/badge/NixOS-Umbriel_tested-467a56?style=flat-square" alt="NixOS — tested with Umbriel 1.0.0"></a>
   <img src="https://img.shields.io/badge/Wayland-✓-7a8a5e?style=flat-square" alt="Wayland">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4a4540?style=flat-square" alt="MIT"></a>
 </p>
@@ -46,10 +46,9 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.8** adds a COSMIC Panel applet and a service check in AppImage.
-> It fixes installation on Arch and CachyOS, Plasma focus detection, manual
-> correction with Pause and keyboard reconnection. Firefox can still miss
-> a word typed immediately after a focus change.
+> **Version 1.2.10** fixes input field detection in Brave when many tabs
+> are open. In Brave and Firefox Flatpak, you can now change the case or
+> keyboard layout of selected text in editors with a single nested paragraph.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
@@ -67,7 +66,10 @@ locale; correction supports the Russian ↔ English pair.
 - **Manual fix.** Double Shift fixes the last word, triple Shift the whole
   phrase. You can pick a single key instead (Right Ctrl, ScrollLock, an F-key).
 - **Fix selection.** Select a phrase typed in the wrong layout, press your
-  key — done. Requires accessible AT-SPI fields; tested in GNOME and KDE.
+  key. The field must be accessible through AT-SPI. In Brave and Firefox
+  editors with a nested paragraph, you can select part of a line. WaySwitch
+  skips the replacement if it cannot verify a single paragraph and the
+  exact selection bounds.
 - **By the start of a word.** If the first four letters clearly belong to
   the other layout (`ghbd` starts no English word but does start «прив…»),
   the prefix can be corrected before Space using native range replacement
@@ -253,6 +255,13 @@ are invisible, and automatic correction requires explicit `backend.track_hotkey`
 Additional layouts need ordinary cyclic XKB shortcuts such as
 `grp:alt_shift_toggle`; ambiguous bidirectional shortcuts leave the service passive.
 
+### Virtual machine keyboards
+
+Run WaySwitch inside the guest. Check `journalctl --user -u wayswitch -n 30`
+for a guest keyboard such as QEMU's AT Translated Set 2 keyboard. A keyboard
+listed there cannot supply events injected directly into the compositor
+without evdev. Do not broaden device permissions.
+
 ### Remote desktop (RDP)
 
 WaySwitch reads keyboard devices belonging to the local session. Separate RDP
@@ -280,6 +289,16 @@ checks for remaining instances and waits for a fresh focus snapshot.
 The menu, clipboard history and Polkit prompt layers were verified with
 Omarchy 4.5. To protect them, use
 `exclude_layers = "omarchy-menu,omarchy-clipboard,omarchy-polkit"`.
+
+### Optional KWin script for Plasma 6
+
+Enable WaySwitch in System Settings → KWin Scripts. The script sends the
+application class and process ID directly to the daemon on activation.
+It does not read titles or text. For 1.5 seconds the daemon checks that
+application first. AT-SPI must still confirm the active window and field.
+Disable the script to use the ordinary search. For a source checkout,
+install with `kpackagetool6 --type KWin/Script -i packaging/kde-kwin/wayswitch`.
+Remove that user copy with `kpackagetool6 --type KWin/Script -r wayswitch`.
 
 ## Gestures
 
@@ -465,6 +484,9 @@ under `[ids]` in every `/etc/keyd/*.conf` file that matches the device
 
 On keyd 2.5.0, the full ID including its hash from `keyd monitor` narrows the
 exclusion to this device; the prefix `-0fac:0001` also works.
+For keyd 2.4.x and 2.5.x, `wayswitch doctor` warns about wildcard rules
+without an exclusion in readable files. It cannot confirm an actual device grab
+or validate the hash. Debian may use `keyd.rvaiya` as the command name.
 WaySwitch never edits `/etc/keyd` automatically. Other local rules keyed to
 vendor `0x0FAC` may also treat it as keyd.
 
@@ -532,8 +554,8 @@ not require it. Selection and native range replacement still depend on AT-SPI.
 | Umbriel | Native IPC, keymap and session protection | Live Ubuntu Wayland session: input, undo, password field, locking and VT changes |
 
 **NixOS.** The [package and system module](docs/nixos.md) are included.
-The Linux build and dependency checks passed; a live NixOS graphical session
-has not been tested. A ru/en pair is required; additional layouts are allowed
+On NixOS 27.05pre with Umbriel 1.0.0, GTK4 corrections worked in both
+directions and the password field remained protected. A ru/en pair is required; additional layouts are allowed
 and text is left alone while they are selected.
 
 X11, Cinnamon and separate RDP sessions are unsupported.
@@ -630,11 +652,12 @@ Invalid old values produce a configuration error and are not silently changed.
 evdev observes keys passively: the original event still goes to the desktop/app.
 External Pause/ScrollLock shortcuts cannot be detected; Ctrl+P is a GUI shortcut.
 
-Saving an older config uses schema 4 and preserves its exact contents in
-`config.toml.before-schema-4`. Existing `.before-schema-2` and `.before-schema-3`
-backups remain. To return to 1.2.2, restore the original configuration from
-`.before-schema-4`. New installations have no earlier
-config to back up. Upgrade using the package or installer for the selected published release.
+WaySwitch 1.2.10 writes schema 5. The first save of a schema 4 configuration
+keeps the original in `config.toml.before-schema-5`. Existing backups are
+preserved. Before downgrading, check that the backup uses a schema the
+older version can read.
+
+Upgrade using the package or installer for the selected published release.
 
 ## Development
 
@@ -676,3 +699,41 @@ Code — MIT. Dictionaries in `wayswitch/data` are built from
 [FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC-BY-SA 4.0.
 
 The CLI (`--help`, `doctor`, `explain` and command messages) uses the same locale as the GUI. English is the fallback for C/POSIX, missing or unknown locales. JSON, command names, decision reasons and `wayswitch version` remain locale independent.
+
+## Experimental GNOME layout confirmation
+
+Log out and back in after updating the extension. Run a single daemon with `WAYSWITCH_LAYOUT_ACK=1` to test. Where supported, it checks the XKB source and Shell keyboard state before typing and retains the settling delay. Client delivery is unconfirmed. Timeout or focus loss aborts the correction and may leave the layout changed. Remove the variable and restart the daemon to revert.
+
+## Capitalization and lists
+
+WaySwitch does not continue lists on Enter or capitalize sentences. Code editors may expose the same text role and newline as prose editors. Inserting a marker could modify code.
+
+## Who sees corrections
+
+By default in 1.x the daemon broadcasts both strings in `Corrected(original, fixed, manual)` over the D-Bus session bus. Any process with access to this signal can read corrections including entire phrases. Password and unconfirmed focus suppress the signal. Secrets typed into ordinary fields are still at risk.
+
+GTK keeps history in process memory, including while hidden in the tray. `wayswitch waybar --no-flash` hides the panel preview only. Pause before sensitive input and avoid manual corrections. To disable text broadcasts update the daemon and clients together and add the following section to config.toml.
+
+```toml
+[privacy]
+corrected_text = "detail_only"
+```
+
+Verify with `wayswitch status --json`. Older clients stop receiving corrections. Waybar only shows that a correction happened. GTK subscribes to directed CorrectedDetail. CorrectedMetaV2 broadcasts only the manual flag. Any client with bus access can subscribe, including other processes running as the same user. Subscription does not establish trust.
+
+Set `corrected_text = "legacy"` to revert. Failed reloads keep the current mode. Removing the file or section before startup restores the default. Back up settings before upgrading to schema 5.
+
+## Snippets (#51)
+
+With autocorrection enabled set `snippets_enabled = true` under `[general]`. Add rules to `~/.config/wayswitch/snippets.toml`.
+
+```toml
+[[snippet]]
+trigger = "thx"
+text = "thanks|!"
+match_case = true
+```
+
+Press Space after thx. The caret lands before ! with a trailing space retained. Use \| in single quotes for a literal pipe. Without a marker the caret follows the space. Triggers are unique ignoring case. Up to 500 rules, 64 KiB total and 512 characters per template. Invalid updates retain previous rules.
+
+Off by default. Requires a verified AT-SPI editable field and a single typeable layout. No clipboard, terminals, passwords or unknown fields. A late failure may leave text or layout changed without a blind retry. In `legacy`, `Corrected` broadcasts expanded text. In `detail_only`, subscribers receive it. Avoid secrets. Back up config.toml before schema 5 for rollback. Disable via the switch.

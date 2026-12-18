@@ -122,6 +122,37 @@ def _extension_enabled() -> bool:
     )
 
 
+def _keyd_risk(directory=Path("/etc/keyd")):
+    import re
+    import subprocess
+
+    executable = shutil.which("keyd") or shutil.which("keyd.rvaiya")
+    if not executable:
+        return False
+    try:
+        version = subprocess.run([executable, "--version"], capture_output=True,
+                                 timeout=2, check=True).stdout
+        if not re.search(rb"\bv?2\.(4|5)\.", version):
+            return False
+        for path in directory.glob("*.conf"):
+            if not path.is_file() or path.stat().st_size > 262144:
+                continue
+            ids = set()
+            active = False
+            for line in path.read_text(encoding="utf8").splitlines():
+                value = line.partition("#")[0].strip().lower()
+                if value.startswith("["):
+                    active = value == "[ids]"
+                elif active:
+                    ids.add(value)
+            if "*" in ids and not any(i == "-0fac:0001" or i.startswith("-0fac:0001:")
+                                      for i in ids):
+                return True
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        pass
+    return False
+
+
 def uinput_status() -> tuple[bool, str]:
     """Открывается ли /dev/uinput на самом деле.
 
@@ -667,7 +698,10 @@ def run_checks() -> list[Check]:
         )
     )
 
+    keyd_present = False
+
     def keyboards():
+        nonlocal keyd_present
         from evdev import InputDevice, ecodes, list_devices
 
         from wayswitch.keys import classify
@@ -683,6 +717,8 @@ def run_checks() -> list[Check]:
                             vendor=dev.info.vendor, product=dev.info.product)
             if kind == "keyboard":
                 found.append(dev.name)
+                if dev.name == "keyd virtual keyboard":
+                    keyd_present = True
             dev.close()
         return bool(found), _("keyboards found: {count}, access denied: {denied}").format(
             count=len(found), denied=denied
@@ -696,6 +732,14 @@ def run_checks() -> list[Check]:
             key="keyboards",
         )
     )
+
+    if keyd_present and _keyd_risk():
+        checks.append(Check(
+            _("Possible keyd keyboard loop"), False,
+            _("Check the WaySwitch Virtual Keyboard ID in keyd monitor and exclude it from "
+              "wildcard [ids] rules or upgrade keyd to 2.6+."),
+            required=False, key="keyd_loop",
+        ))
 
     def udev_rule():
         # install.sh кладёт правило в /etc, .deb — в /usr/lib.
