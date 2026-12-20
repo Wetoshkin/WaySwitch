@@ -286,7 +286,11 @@ def run(config_path: Path | None, verbose: bool, dry_run: bool) -> int:
         previous_layers = controller.config.backend.exclude_layers
         try:
             if controller.config.privacy.corrected_text == "detail_only":
-                new_config = cfgmod.load(config_path, keep_private=True)
+                try:
+                    new_config = cfgmod.load(config_path, keep_private=True)
+                except FileNotFoundError:
+                    # Обновляем словари и исключения даже без файла, сохраняя активные настройки.
+                    new_config = controller.config
             else:
                 new_config = cfgmod.load(config_path)
             controller.reload_config(new_config)

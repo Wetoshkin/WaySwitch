@@ -10,9 +10,12 @@ def test_private_reload_needs_explicit_legacy(tmp_path):
     path = tmp_path / "config.toml"
     cfg = config.load(path)
     assert cfg.privacy.corrected_text == "detail_only"
-    assert config.load(path, keep_private=True) == cfg
+    cfg.general.skip_password_fields = True
     config.save(cfg, path)
     assert config.load(path, keep_private=True) == cfg
+    path.unlink()
+    with pytest.raises(FileNotFoundError):
+        config.load(path, keep_private=True)
     for data in ("", '[privacy]\ncorrected_text="typo"'):
         path.write_text(data)
         with pytest.raises(config.ConfigError):

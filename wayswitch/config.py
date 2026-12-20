@@ -427,7 +427,7 @@ def dumps(cfg: Config) -> str:
 
 def load(path: Path | None = None, *, keep_private=False) -> Config:
     path = path or default_path()
-    if not path.exists():
+    if not path.exists() and not keep_private:
         return Config()
     with open(path, "rb") as f:
         try:
