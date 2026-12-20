@@ -9,8 +9,9 @@ jobs:
     # Зависимости AppImage зафиксированы для glibc 2.39 (Ubuntu 24.04).
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12" }
       - name: Проверки перед релизом
         run: |
@@ -47,7 +48,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
       - name: Кеш закреплённых зависимостей AppImage
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/appimage/downloads
           key: ubuntu-24.04-appimage-amd64-${{ hashFiles('packaging/appimage/dependencies.json') }}

@@ -10,9 +10,9 @@ jobs:
   development-policy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12" }
       - name: Проверка публикуемой истории
         env:
@@ -27,8 +27,9 @@ jobs:
     needs: development-policy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12" }
       - name: Системные библиотеки
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon0 libwayland-client0 xkb-data gettext rpm
@@ -46,7 +47,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
         with:
           nix_path: nixpkgs=https://github.com/NixOS/nixpkgs/archive/1d060086d60cb76a40cf37109f979d88a5bd6396.tar.gz
@@ -58,7 +60,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Индекс apt
         run: sudo apt-get update
       - name: Сборка .deb
@@ -93,11 +96,11 @@ jobs:
       - name: "Настоящие GTK-виджеты: адаптивная геометрия"
         run: |
           PYTHONPATH=. dbus-run-session -- xvfb-run -a python3 tools/smoke_gui_geometry.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wayswitch-deb
           path: dist/*.deb
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wayswitch-cosmic-applet-deb
           path: dist/cosmic/*.deb
@@ -108,7 +111,8 @@ jobs:
     runs-on: ubuntu-latest
     container: fedora:41
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Сборка .rpm
         run: dnf install -y rpm-build python3 bsdtar && bash tools/build_rpm.sh
       - name: Установка собранного пакета
@@ -118,7 +122,7 @@ jobs:
           wayswitch version
           test -f /usr/lib/systemd/user/wayswitch.service
           python3 -c "import sys; sys.path.insert(0, '/usr/lib/wayswitch'); import wayswitch.gui.app, wayswitch.daemon"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wayswitch-rpm
           path: dist/*.rpm
@@ -128,7 +132,8 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Проверка опубликованного источника и сборка текущих исходников
         run: |
           pacman -Syu --noconfirm base-devel sudo
@@ -151,7 +156,8 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Flatpak и GNOME SDK 50
         run: |
           sudo apt-get update
@@ -163,7 +169,7 @@ jobs:
           flatpak install --user --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
       - name: Сборка .flatpak
         run: bash tools/build_flatpak.sh build/flatpak
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wayswitch-flatpak
           path: build/flatpak/WaySwitch-Settings.flatpak
@@ -195,9 +201,10 @@ jobs:
     # Зависимости AppImage зафиксированы для glibc 2.39 (Ubuntu 24.04).
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Кеш закреплённых зависимостей AppImage
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/appimage/downloads
           key: ubuntu-24.04-appimage-amd64-${{ hashFiles('packaging/appimage/dependencies.json') }}
@@ -215,13 +222,13 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- \
             python3 tests/appimage_locale_smoke.py \
               build/appimage/WaySwitch-Settings-x86_64.AppImage build/appimage-smoke
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: wayswitch-appimage-smoke
           path: build/appimage-smoke/
           if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wayswitch-appimage
           path: build/appimage/WaySwitch-Settings-x86_64.AppImage
