@@ -115,3 +115,15 @@ def test_1_2_0_migration_is_not_advertised_in_older_release_notes():
     assert 'wayswitch update --install' in new
     assert 'В 1.2.0 откройте' not in old
     assert 'В 1.1.4 этой новой команды ещё нет' not in old
+
+
+def test_install_command_and_build_actions():
+    import re
+
+    notes = release_notes.notes_for(SYNTHETIC, "v9.9.1")
+    assert "https://raw.githubusercontent.com/Wetoshkin/WaySwitch/main/packaging/get.sh" in notes
+    for file in ("ci.yml", "release.yml"):
+        workflow = (ROOT / ".github" / "workflows" / file).read_text(encoding="utf-8")
+        actions = re.findall(r"uses: (\S+)", workflow)
+        assert actions and all(re.fullmatch(r"[^@]+@[a-f0-9]{40}", a) for a in actions)
+        assert workflow.count("actions/checkout@") == workflow.count("persist-credentials: false")

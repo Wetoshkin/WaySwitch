@@ -46,9 +46,11 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.10** fixes input field detection in Brave when many tabs
-> are open. In Brave and Firefox Flatpak, you can now change the case or
-> keyboard layout of selected text in editors with a single nested paragraph.
+> **Version 1.2.11** fixes missed corrections on the first word after
+> switching Firefox windows with Alt+Tab in KDE. If you start typing before
+> the session unlocks, WaySwitch skips the rest of that word. On Omarchy,
+> corrections pause until Hyprland confirms the session is unlocked.
+> Without a settings file, only D-Bus subscribers receive correction text.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
@@ -658,7 +660,7 @@ Invalid old values produce a configuration error and are not silently changed.
 evdev observes keys passively: the original event still goes to the desktop/app.
 External Pause/ScrollLock shortcuts cannot be detected; Ctrl+P is a GUI shortcut.
 
-WaySwitch 1.2.10 writes schema 5. The first save of a schema 4 configuration
+WaySwitch 1.2.11 writes schema 5. The first save of a schema 4 configuration
 keeps the original in `config.toml.before-schema-5`. Existing backups are
 preserved. Before downgrading, check that the backup uses a schema the
 older version can read.
@@ -716,7 +718,9 @@ WaySwitch does not continue lists on Enter or capitalize sentences. Code editors
 
 ## Who sees corrections
 
-By default in 1.x the daemon broadcasts both strings in `Corrected(original, fixed, manual)` over the D-Bus session bus. Any process with access to this signal can read corrections including entire phrases. Password and unconfirmed focus suppress the signal. Secrets typed into ordinary fields are still at risk.
+Starting with 1.2.11, WaySwitch uses `detail_only` when no `config.toml` exists, including after an upgrade if you never saved settings. Resetting preferences in the app keeps your current delivery mode.
+
+An existing file keeps its explicit `[privacy] corrected_text` setting. If the key is missing, WaySwitch retains `legacy` for compatibility with older clients. In `legacy` mode the daemon broadcasts both strings in `Corrected(original, fixed, manual)` over the D-Bus session bus. Any process with access to this signal can read corrections including entire phrases. Password and unconfirmed focus suppress the signal. Secrets typed into ordinary fields are still at risk.
 
 GTK keeps history in process memory, including while hidden in the tray. `wayswitch waybar --no-flash` hides the panel preview only. Pause before sensitive input and avoid manual corrections. To disable text broadcasts update the daemon and clients together and add the following section to config.toml.
 
@@ -727,7 +731,7 @@ corrected_text = "detail_only"
 
 Verify with `wayswitch status --json`. Older clients stop receiving corrections. Waybar only shows that a correction happened. GTK subscribes to directed CorrectedDetail. CorrectedMetaV2 broadcasts only the manual flag. Any client with bus access can subscribe, including other processes running as the same user. Subscription does not establish trust.
 
-Set `corrected_text = "legacy"` to revert. Failed reloads keep the current mode. Removing the file or section before startup restores the default. Back up settings before upgrading to schema 5.
+Set `corrected_text = "legacy"` to revert. Failed reloads keep the current mode. Set the mode explicitly when creating a file by hand. Removing the section from an existing file enables `legacy` on restart. Back up settings before upgrading to schema 5.
 
 ## Snippets (#51)
 
