@@ -310,7 +310,7 @@ get_package() { # $1 = deb | rpm; путь в $PKG, пусто — ставит�
 }
 from_source() { # $1 = install.sh | uninstall.sh
   if [ -n "${WAYSWITCH_SRC:-}" ]; then
-    sudo bash "$WAYSWITCH_SRC/packaging/$1"
+    sudo env WAYSWITCH_MANAGED_INSTALL=1 bash "$WAYSWITCH_SRC/packaging/$1"
     return
   fi
   # Тег выбран один раз: fetch уже сохранил его для пакета или для source;
@@ -333,7 +333,9 @@ from_source() { # $1 = install.sh | uninstall.sh
            "Could not resolve tag $tag to an immutable GitHub commit. Installation stopped; the tag may be missing or changed."
   valid_commit "$commit" || die "Git вернул недопустимый идентификатор коммита. Установка остановлена." \
                                 "Git returned an invalid commit identifier. Installation stopped."
-  git clone -q --depth 1 --branch "$tag" "https://github.com/$REPO.git" "$TMP/src" \
+  git init -q "$TMP/src" &&
+    git -C "$TMP/src" fetch -q --depth 1 --no-tags "https://github.com/$REPO.git" "refs/tags/$tag" &&
+    git -C "$TMP/src" checkout -q --detach FETCH_HEAD \
     || die "Не удалось скачать исходники выбранного релиза $tag с GitHub (нет сети?)." \
            "Could not download the source for selected release $tag from GitHub (no network?)."
   head=$(git -C "$TMP/src" rev-parse --verify HEAD 2>/dev/null) \
@@ -632,8 +634,8 @@ if [ "$HAD" = 1 ] && [ "$ATOMIC" != 1 ]; then
   say "  Перезагружать компьютер не нужно. Если окно WaySwitch было открыто — откройте его снова из меню приложений." \
       "  No restart needed. If the WaySwitch window was open, open it again from the app menu."
   if is_gnome; then
-    say "  В GNOME выйдите из сеанса и войдите снова, затем выполните: systemctl --user restart wayswitch." \
-        "  In GNOME, sign out and back in, then run: systemctl --user restart wayswitch."
+    say "  Если обновилось расширение GNOME, новая версия загрузится при следующем входе." \
+        "  If the GNOME extension changed, its new version will load at the next sign-in."
   fi
   exit 0
 fi

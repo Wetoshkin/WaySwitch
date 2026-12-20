@@ -415,3 +415,23 @@ kill() { return 1; }
         assert probe.returncode == 0, "reopened GUI inherited the update lock"
     finally:
         (tmp_path / "stop").touch()
+
+
+def test_source_update_annotated_tag(shell, tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                        "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+                       cwd=tmp_path, check=True)
+
+    git("init", "-q")
+    git("commit", "--allow-empty", "-m", "tagged")
+    git("tag", "-a", "v1.2.3", "-m", "release")
+    git("commit", "--allow-empty", "-m", "later")
+    command = updater.github_command(updater.Source("github", "source"),
+                                     updates.Release("1.2.3", ""))
+    command = command.replace("https://github.com/Wetoshkin/WaySwitch.git", tmp_path.as_uri())
+    prefix = 'sudo() { git -C "$work/src" log -1 --format=%s; }\n'
+    result = subprocess.run([shell, "-c", prefix + command], capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == b"tagged"
+    assert b"warning:" not in result.stderr and b"detached" not in result.stderr

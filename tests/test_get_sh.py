@@ -610,7 +610,7 @@ def _prepare_installer_commands(tmp_path, *, tag="v1.2.3", assets=(), ls_remote=
 printf '%s\\n' "$*" >> git.log
 case "$1" in
   ls-remote) cat ls-remote.txt ;;
-  clone) for arg do dest=$arg; done; mkdir -p "$dest" ;;
+  init) mkdir -p "$3" ;;
   -C) cat clone-head.txt ;;
   *) exit 98 ;;
 esac
@@ -673,10 +673,11 @@ def test_source_install_uses_selected_release_tag(shell, tmp_path):
     calls = (tmp_path / "git.log").read_text().splitlines()
     assert calls[0] == ("ls-remote https://github.com/Wetoshkin/WaySwitch.git "
                         "refs/tags/v1.2.3 refs/tags/v1.2.3^{}")
-    assert calls[1].startswith(
-        "clone -q --depth 1 --branch v1.2.3 https://github.com/Wetoshkin/WaySwitch.git ")
-    assert calls[1].endswith("/src")
-    assert calls[2].startswith("-C ") and calls[2].endswith(" rev-parse --verify HEAD")
+    assert calls[1].startswith("init -q ") and calls[1].endswith("/src")
+    assert calls[2].endswith(
+        " fetch -q --depth 1 --no-tags https://github.com/Wetoshkin/WaySwitch.git refs/tags/v1.2.3")
+    assert calls[3].endswith(" checkout -q --detach FETCH_HEAD")
+    assert calls[4].endswith(" rev-parse --verify HEAD")
     sudo = (tmp_path / "sudo.log").read_text().splitlines()
     assert len(sudo) == 1 and sudo[0].endswith("/src/packaging/install.sh")
 
@@ -690,7 +691,7 @@ def test_missing_package_reuses_tag_selected_by_fetch(shell, tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert (tmp_path / "curl.log").read_text().splitlines() == ["api"]
     calls = (tmp_path / "git.log").read_text().splitlines()
-    assert calls[1].startswith("clone -q --depth 1 --branch v1.2.3 ")
+    assert calls[2].endswith(" refs/tags/v1.2.3")
     assert (tmp_path / "sudo.log").read_text().endswith("/src/packaging/install.sh\n")
 
 
@@ -706,7 +707,7 @@ def test_source_install_resolves_annotated_release_tag(shell, tmp_path):
     result = _run_installer(shell, tmp_path, "from_source install.sh")
     assert result.returncode == 0, result.stdout + result.stderr
     calls = (tmp_path / "git.log").read_text().splitlines()
-    assert calls[1].startswith("clone -q --depth 1 --branch v1.2.3 ")
+    assert calls[2].endswith(" refs/tags/v1.2.3")
     assert (tmp_path / "sudo.log").read_text().endswith("/src/packaging/install.sh\n")
 
 
@@ -736,7 +737,7 @@ def test_source_install_moved_tag_stops_before_sudo(shell, tmp_path):
     result = _run_installer(shell, tmp_path, "from_source install.sh")
     assert result.returncode == 1
     calls = (tmp_path / "git.log").read_text().splitlines()
-    assert any(line.startswith("clone ") for line in calls)
+    assert any(" fetch " in line for line in calls)
     assert not (tmp_path / "sudo.log").exists()
 
 
@@ -751,7 +752,7 @@ def test_source_install_ignores_moving_main(shell, tmp_path):
     result = _run_installer(shell, tmp_path, "from_source install.sh")
     assert result.returncode == 0, result.stdout + result.stderr
     calls = (tmp_path / "git.log").read_text().splitlines()
-    assert calls[1].startswith("clone -q --depth 1 --branch v1.2.3 ")
+    assert calls[2].endswith(" refs/tags/v1.2.3")
     assert not any("refs/heads/main" in line for line in calls)
 
 

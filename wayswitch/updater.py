@@ -319,9 +319,11 @@ def github_command(source: Source, release: updates.Release) -> str:
         return ("(\nset -eu\nwork=$(mktemp -d)\ntrap 'rm -rf -- \"$work\"' EXIT\n"
                 f"commit=$(git ls-remote {url} refs/tags/{tag} 'refs/tags/{tag}^{{}}' "
                 "| tail -n 1 | cut -f1)\n"
-                "[ ${#commit} -eq 40 ] && "
+                "[ ${#commit} -eq 40 ] || exit 1\n"
                 "case $commit in *[!0-9a-f]*) exit 1;; esac\n"
-                f"git clone --depth 1 --branch {tag} {url} \"$work/src\"\n"
+                'git init -q "$work/src"\n'
+                f'git -C "$work/src" fetch -q --depth 1 --no-tags {url} refs/tags/{tag}\n'
+                'git -C "$work/src" checkout -q --detach FETCH_HEAD\n'
                 '[ "$(git -C "$work/src" rev-parse HEAD)" = "$commit" ]\n'
                 'sudo env WAYSWITCH_UPDATE_SOURCE=github bash "$work/src/packaging/install.sh"\n)')
     package_version = re.sub(r"[.-]?(a|b|rc)\.?", r"~\1", version)
@@ -501,7 +503,7 @@ def cli_update(*, install: bool = False) -> int:
     print(info.message)
     if info.available and info.available.notes:
         print(info.available.notes)
-    if info.command:
+    if info.command and (not install or not info.automatic):
         print("\n" + info.command)
     if info.state == "error":
         return 1
