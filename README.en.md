@@ -46,11 +46,10 @@ locale; correction supports the Russian ↔ English pair.
 </p>
 
 
-> **Version 1.2.11** fixes missed corrections on the first word after
-> switching Firefox windows with Alt+Tab in KDE. If you start typing before
-> the session unlocks, WaySwitch skips the rest of that word. On Omarchy,
-> corrections pause until Hyprland confirms the session is unlocked.
-> Without a settings file, only D-Bus subscribers receive correction text.
+> **Version 1.2.12** restarts the service once during a source update.
+> The window waits for the service to reconnect. When upgrading from
+> 1.2.11, the old client may still show a service alert and Git messages.
+> Wait for the verification result in the terminal.
 
 > **Upgrading from 1.2.2 or earlier on GNOME:** sign out of the graphical session and
 > sign back in after installation. The updated extension uses protocol 5;
@@ -660,7 +659,7 @@ Invalid old values produce a configuration error and are not silently changed.
 evdev observes keys passively: the original event still goes to the desktop/app.
 External Pause/ScrollLock shortcuts cannot be detected; Ctrl+P is a GUI shortcut.
 
-WaySwitch 1.2.11 writes schema 5. The first save of a schema 4 configuration
+WaySwitch 1.2.12 writes schema 5. The first save of a schema 4 configuration
 keeps the original in `config.toml.before-schema-5`. Existing backups are
 preserved. Before downgrading, check that the backup uses a schema the
 older version can read.
