@@ -304,6 +304,7 @@ UPGRADE=1
 as_user() {{ if [ "$3" = restart ]; then echo restart; fi; }}
 {setup}
 {tail}"""
-    result = subprocess.run([shell, "-c", command], capture_output=True, check=True)
+    bash = shell if sys.platform == "win32" else shutil.which("bash")
+    result = subprocess.run([bash, "-c", command], capture_output=True, check=True)
     assert result.stdout.count(b"restart") == expected
     assert b"doctor" not in result.stdout
