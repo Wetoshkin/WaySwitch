@@ -36,6 +36,13 @@ fi
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 LIB=/usr/local/lib/wayswitch
+MANAGED=${WAYSWITCH_MANAGED_INSTALL:-0}
+if [[ ${WAYSWITCH_UPDATE_SOURCE:-} == github ]]; then MANAGED=1; fi
+detail() {
+    if [[ $MANAGED != 1 ]]; then echo "$1"; fi
+}
+UPGRADE=0
+if [[ -f "$LIB/wayswitch/__init__.py" ]]; then UPGRADE=1; fi
 STATE=/var/lib/wayswitch
 BIN=/usr/local/bin
 USER_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
@@ -94,7 +101,7 @@ if [ -f /usr/lib/systemd/user/wayswitch.service ] && dpkg -s wayswitch >/dev/nul
     echo "   другу — оставьте одну: sudo apt remove wayswitch или этот скрипт."
 fi
 
-echo "== Код → $LIB"
+echo "== Установка WaySwitch"
 rm -rf "$LIB"
 mkdir -p "$LIB"
 cp -r "$SRC/wayswitch" "$LIB/"
@@ -112,7 +119,7 @@ exec $PY -P -c "from wayswitch.gui.app import main; raise SystemExit(main())" "\
 EOF
 chmod +x "$BIN/wayswitch" "$BIN/wayswitch-gui"
 
-echo "== udev и uinput"
+detail "== udev и uinput"
 install -m 644 "$SRC/packaging/60-wayswitch.rules" /etc/udev/rules.d/60-wayswitch.rules
 mkdir -p /etc/modules-load.d
 echo uinput > /etc/modules-load.d/wayswitch.conf
@@ -146,9 +153,9 @@ esac
 if [ "$DE" = "other" ] && command -v gnome-shell >/dev/null 2>&1; then
     DE=gnome
 fi
-echo "== Среда: ${DESKTOP:-не определена} (режим $DE)"
+detail "== Среда: ${DESKTOP:-не определена} (режим $DE)"
 
-echo "== Мост доступности (at-spi)"
+detail "== Мост доступности (at-spi)"
 # Без него программы не отдают дерево доступности, и WaySwitch не может понять,
 # что печатают в исключённой программе или в поле пароля. Прежнее значение
 # сохраняем — uninstall.sh вернёт его.
@@ -160,7 +167,7 @@ if [ "$WITH_A11Y" = 1 ] && command -v gsettings >/dev/null 2>&1; then
     fi
     if as_user gsettings set org.gnome.desktop.interface toolkit-accessibility true 2>/dev/null \
         && [ "$(as_user gsettings get org.gnome.desktop.interface toolkit-accessibility 2>/dev/null)" = "true" ]; then
-        echo "   включено: программы отдают дерево доступности"
+        detail "   включено: программы отдают дерево доступности"
     else
         echo "   не удалось включить — исключения по программам и защита паролей не будут"
         echo "   работать. Вручную: gsettings set org.gnome.desktop.interface toolkit-accessibility true"
@@ -170,7 +177,7 @@ else
     echo "   паролей работать не будут"
 fi
 
-echo "== Значки и ярлык"
+detail "== Значки и ярлык"
 "$PY" "$SRC/packaging/migrate.py" --prefix /usr/local
 ICONS=/usr/local/share/icons/hicolor
 mkdir -p "$ICONS/scalable/apps" "$ICONS/symbolic/apps" /usr/local/share/applications
@@ -194,21 +201,21 @@ if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database /usr/local/share/applications >/dev/null 2>&1 || true
 fi
 
-echo "== Автозапуск службы в Xfce, MATE, LXQt, Budgie, Cinnamon"
+detail "== Автозапуск службы в Xfce, MATE, LXQt, Budgie, Cinnamon"
 install -Dm644 "$SRC/packaging/wayswitch-session.desktop" /etc/xdg/autostart/wayswitch-session.desktop
 # Копия uninstall.sh: get.sh удаляет ею установку из исходников, если
 # потом ставится пакет (иначе две копии мешают друг другу).
 install -Dm755 "$SRC/packaging/uninstall.sh" /usr/local/share/wayswitch/uninstall.sh
 install -Dm644 "$SRC/packaging/migrate.py" /usr/local/share/wayswitch/migrate.py
 
-echo "== Виджет для лотка KDE Plasma"
+detail "== Виджет для лотка KDE Plasma"
 rm -rf /usr/local/share/plasma/plasmoids/io.github.Wetoshkin.wayswitch
 mkdir -p /usr/local/share/plasma/plasmoids
 cp -r "$SRC/packaging/kde/io.github.Wetoshkin.wayswitch" /usr/local/share/plasma/plasmoids/
 mkdir -p "/usr/local/share/kwin/scripts"
 cp -r "$SRC/packaging/kde-kwin/wayswitch" "/usr/local/share/kwin/scripts/"
 
-echo "== systemd user-сервис для $SUDO_USER"
+detail "== systemd user-сервис для $SUDO_USER"
 UNIT_DIR="$USER_HOME/.config/systemd/user"
 sudo -u "$SUDO_USER" mkdir -p "$UNIT_DIR"
 install -o "$SUDO_USER" -g "$USER_GID" -m 644 "$SRC/packaging/wayswitch.service" "$UNIT_DIR/wayswitch.service"
@@ -217,7 +224,7 @@ as_user systemctl --user daemon-reload 2>/dev/null || true
 EXT_UUID=wayswitch@wetoshkin.github.io
 if [ "$DE" = "gnome" ]; then
     as_user "$PY" "$SRC/packaging/migrate.py"
-    echo "== Расширение GNOME Shell"
+    detail "== Расширение GNOME Shell"
     EXT_DIR="$USER_HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
     # Каталог — целиком заново: файлы, удалённые в новой версии, не должны остаться.
     rm -rf "$EXT_DIR"
@@ -236,12 +243,21 @@ if [ "$DE" = "gnome" ]; then
         esac
     fi
 else
-    echo "== Расширение GNOME Shell не нужно (среда $DE)"
+    detail "== Расширение GNOME Shell не нужно (среда $DE)"
+fi
+
+# get.sh и встроенный установщик (включая 1.2.11) сами завершают установку.
+if [[ $MANAGED == 1 ]]; then
+    exit 0
 fi
 
 if as_user systemctl --user is-active --quiet wayswitch 2>/dev/null; then
     echo "== Перезапуск службы (обновление)"
-    as_user systemctl --user restart wayswitch || true
+    as_user systemctl --user restart wayswitch
+fi
+if [[ $UPGRADE == 1 ]]; then
+    echo "WaySwitch обновлён."
+    exit 0
 fi
 
 cat <<EOF

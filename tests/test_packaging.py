@@ -291,3 +291,20 @@ def test_ru_catalog_is_shipped_in_every_package_format():
     assert "/usr/share/locale/ru/LC_MESSAGES/wayswitch.mo" in rpm
     assert (repo / "wayswitch/locale/ru/LC_MESSAGES/wayswitch.mo").is_file()
     assert (repo / "wayswitch/locale/ru/LC_MESSAGES/wayswitch.po").is_file()
+
+
+@pytest.mark.parametrize("source,expected", [("github", 0), ("unknown", 1)])
+def test_source_update_has_one_restart_owner(shell, source, expected):
+    script = (ROOT / "install.sh").read_text()
+    setup = script[script.index("MANAGED="):script.index("UPGRADE=0")]
+    tail = script[script.index("if [[ $MANAGED == 1"):]
+    command = f"""set -eu
+WAYSWITCH_UPDATE_SOURCE={source}
+UPGRADE=1
+as_user() {{ if [ "$3" = restart ]; then echo restart; fi; }}
+{setup}
+{tail}"""
+    bash = shell if sys.platform == "win32" else shutil.which("bash")
+    result = subprocess.run([bash, "-c", command], capture_output=True, check=True)
+    assert result.stdout.count(b"restart") == expected
+    assert b"doctor" not in result.stdout

@@ -228,7 +228,7 @@ def test_unexpected_check_failure_does_not_keep_old_success_status(monkeypatch):
 
 def test_app_shutdown_closes_proxy(monkeypatch):
     app_class = capture_app(monkeypatch)
-    instance = object.__new__(app_class)
+    instance = app_class()
     closed = []
     instance.proxy = SimpleNamespace(close=lambda: closed.append(True))
 
@@ -573,3 +573,30 @@ def test_quit_stop_owner_loss_uses_bounded_fallback(monkeypatch):
     assert app_class.glib.timeouts[0][1]() is False
     assert instance.holds == 0
     assert quits == [True]
+
+
+def test_service_restart_and_real_outage(monkeypatch):
+    from wayswitch.gui import app
+
+    instance = capture_app(monkeypatch, package_kind=None)()
+    events = []
+    timers = []
+    instance.glib.SOURCE_CONTINUE = True
+    instance.glib.timeout_add_seconds = lambda _, fn: timers.append(fn) or 1
+    instance.glib.source_remove = lambda _: timers.clear()
+    instance.tray.update = lambda *_: None
+    instance._notify_stopped = lambda: events.append("alert")
+    instance.withdraw_notification = events.append
+    monkeypatch.setattr(app.autostart, "is_service_enabled", lambda: True)
+    monkeypatch.setattr(app.updater, "update_in_progress", lambda: True)
+    instance._on_status({})
+    assert events.pop() == "stopped"
+    instance._on_status(None)
+    assert timers[0]() and not events
+    instance._on_status({})
+    assert not timers and events.pop() == "stopped"
+    instance._on_status(None)
+    monkeypatch.setattr(app.updater, "update_in_progress", lambda: False)
+    assert not timers.pop()()
+    instance._on_status({})
+    assert events == ["alert", "stopped"]
