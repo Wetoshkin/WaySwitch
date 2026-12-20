@@ -842,7 +842,7 @@ class Preferences:
 
     def _reset(self) -> None:
         before = copy.deepcopy(self.cfg)
-        self.cfg = cfgmod.Config()
+        self.cfg = cfgmod.Config(privacy=self.cfg.privacy)
         self._load_correction()
         self._load_system()
         self._replace = True

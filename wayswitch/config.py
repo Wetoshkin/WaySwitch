@@ -131,7 +131,7 @@ class Backend:
 
 @dataclass
 class Privacy:
-    corrected_text: str = "legacy"
+    corrected_text: str = "detail_only"
 
 
 @dataclass
@@ -387,6 +387,9 @@ def from_dict(data: dict) -> Config:
             raise ConfigError(f"[{name}] должна быть секцией")
         kwargs[name] = _section_from_dict(cls, section)
     cfg = Config(**kwargs)
+    # Старые файлы без настройки должны сохранить сигнал Corrected для прежних клиентов.
+    if "corrected_text" not in data.get("privacy", {}):
+        cfg.privacy.corrected_text = "legacy"
     if schema == 0 and cfg.typing.settle_ms == OLD_SETTLE_MS:
         # Прежние версии записывали в файл все ключи, и старое умолчание
         # 30 мс закрепилось бы навсегда — а с ним терялся пробел после слова.
@@ -424,7 +427,7 @@ def dumps(cfg: Config) -> str:
 
 def load(path: Path | None = None, *, keep_private=False) -> Config:
     path = path or default_path()
-    if not path.exists() and not keep_private:
+    if not path.exists():
         return Config()
     with open(path, "rb") as f:
         try:

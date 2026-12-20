@@ -8,7 +8,11 @@ from wayswitch import config, dbus_service, panel
 
 def test_private_reload_needs_explicit_legacy(tmp_path):
     path = tmp_path / "config.toml"
-    assert config.load(path).privacy.corrected_text == "legacy"
+    cfg = config.load(path)
+    assert cfg.privacy.corrected_text == "detail_only"
+    assert config.load(path, keep_private=True) == cfg
+    config.save(cfg, path)
+    assert config.load(path, keep_private=True) == cfg
     for data in ("", '[privacy]\ncorrected_text="typo"'):
         path.write_text(data)
         with pytest.raises(config.ConfigError):
@@ -19,6 +23,18 @@ def test_private_reload_needs_explicit_legacy(tmp_path):
         assert cfg.privacy.corrected_text == mode
         config.save(cfg, path)
         assert config.load(path) == cfg
+
+
+@pytest.mark.parametrize("marker", [""] + [f"[meta]\nschema={n}\n" for n in range(1, 6)])
+def test_existing_config_without_privacy_keeps_legacy(tmp_path, marker):
+    path = tmp_path / "config.toml"
+    old = marker + "[general]\nearly_switch=false\n"
+    path.write_text(old)
+    cfg = config.load(path)
+    assert cfg.privacy.corrected_text == "legacy"
+    assert path.read_text() == old
+    config.save(cfg, path)
+    assert config.load(path) == cfg
 
 
 def test_private_signals_are_addressed(monkeypatch):
@@ -43,10 +59,7 @@ def test_private_signals_are_addressed(monkeypatch):
         service._on_call(service._conn, sender, None, None, method, None, invocation)
 
     data = ("before", "after", True)
-    subscribe(":1.1")
-    service.emit_corrected(*data)
-    assert signals.pop() == (None, "Corrected", data)
-    cfg.privacy.corrected_text = "detail_only"
+    assert cfg.privacy.corrected_text == "detail_only"
     subscribe(":1.1")
     subscribe(":1.2")
     subscribe(":1.2", "UnsubscribeCorrectedDetail")
@@ -58,6 +71,10 @@ def test_private_signals_are_addressed(monkeypatch):
         subscribe(f":2.{i}")
     assert replies[-1].unpack() == (False,)
     assert len(service._subscribers) == 16
+    cfg.privacy.corrected_text = "legacy"
+    signals.clear()
+    service.emit_corrected(*data)
+    assert signals == [(None, "Corrected", data)]
 
 
 def test_private_waybar_hides_previous_preview():
