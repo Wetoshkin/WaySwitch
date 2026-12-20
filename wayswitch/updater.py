@@ -470,6 +470,21 @@ def install_script(info: UpdateInfo, *, app_id: str, pid: int) -> str:
     )
 
 
+def update_in_progress() -> bool:
+    """The updater leaves the file behind, only the held lock signals an update."""
+    import fcntl
+
+    directory = os.getenv("XDG_RUNTIME_DIR") or os.getenv("TMPDIR") or "/tmp"
+    try:
+        with (Path(directory) / f"wayswitch-update-{os.getuid()}.lock").open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def host_environment(env=None) -> dict:
     """Do not load AppImage's bundled libraries into a host terminal/package manager."""
     result = dict(os.environ if env is None else env)

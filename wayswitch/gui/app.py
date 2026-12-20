@@ -123,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
             self._stopping = False
             self._activated_once = False
             self._was_running = False
+            self._stop_timer = 0
             self.proxy = DaemonProxy(self._on_status, self._on_corrected)
             self.tray = StatusNotifier({
                 "auto": self._toggle_auto,
@@ -172,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
 
         def do_shutdown(self):
             self._update_closed = True
+            self._cancel_stop_check()
             # Скрытие окна в трей сюда не попадает: связь и история остаются.
             self.proxy.close()
             Adw.Application.do_shutdown(self)
@@ -278,15 +280,30 @@ def main(argv: list[str] | None = None) -> int:
         # --- демон ---------------------------------------------------------------
 
         def _on_status(self, status):
-            if status is None and self._was_running and not self._stopping \
-                    and not portable.package_kind() and autostart.is_service_enabled():
-                # Выключенный человеком автозапуск («disable --now») и выход из
-                # сеанса — не авария, уведомлять не о чем.
-                self._notify_stopped()
+            if status is not None:
+                self._cancel_stop_check()
+                if not self._was_running:
+                    self.withdraw_notification("stopped")
+            elif self._was_running and not self._stopping and not portable.package_kind():
+                # При перезапуске демон ненадолго теряет имя на D-Bus.
+                self._stop_timer = GLib.timeout_add_seconds(3, self._confirm_stopped)
             self._was_running = status is not None
             self.tray.update(status, self.update.version if self.update else None)
             if self._main is not None:
                 self._main.render_status(status)
+
+        def _cancel_stop_check(self):
+            if self._stop_timer:
+                GLib.source_remove(self._stop_timer)
+                self._stop_timer = 0
+
+        def _confirm_stopped(self):
+            if updater.update_in_progress():
+                return GLib.SOURCE_CONTINUE
+            self._stop_timer = 0
+            if not self._stopping and not self._was_running and autostart.is_service_enabled():
+                self._notify_stopped()
+            return GLib.SOURCE_REMOVE
 
         def _notify_stopped(self):
             note = Gio.Notification.new(_("Correction stopped working"))

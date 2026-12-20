@@ -435,3 +435,14 @@ def test_source_update_annotated_tag(shell, tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == b"tagged"
     assert b"warning:" not in result.stderr and b"detached" not in result.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux update lock")
+def test_update_lock_only_while_held(monkeypatch, tmp_path):
+    import fcntl
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    with (tmp_path / f"wayswitch-update-{os.getuid()}.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert updater.update_in_progress()
+    assert not updater.update_in_progress()
