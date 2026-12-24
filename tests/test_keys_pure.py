@@ -200,3 +200,19 @@ def test_watcher_filters_own_output_and_delivers_input(
         assert reader.devices() == []
         assert keys == []
         assert closed == [True]
+
+
+@pytest.mark.parametrize("with_led", [False, True])
+def test_caps_without_led_never_reads_empty_leds(input_api, with_led):
+    e = input_api
+    caps = []
+    reader = manager(caps)
+    events = [SimpleNamespace(type=e.EV_KEY, code=kc.KEY_CAPSLOCK, value=v)
+              for v in (1, 2, 0)]
+    dev = SimpleNamespace(read=lambda: events, leds=Mock(return_value=[]))
+    reader._devices["usb"] = (dev, 1, "keyboard", 1)
+    if with_led:
+        reader._caps_led.add("other")
+    reader._on_readable(None, 1, "usb")
+    dev.leds.assert_not_called()
+    assert caps == ([] if with_led else [None])

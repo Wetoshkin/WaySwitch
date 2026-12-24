@@ -92,7 +92,9 @@ locale; correction supports the Russian ↔ English pair.
   corrections is separately opt-in and off by default.
   [How to use it](docs/personal-dictionary.md#english).
 - **Small typos** (each can be turned off in Preferences): an accidental
-  Caps Lock (`пРИВЕТ` → «Привет», Caps Lock is turned off); two capitals at
+  Caps Lock (`пРИВЕТ` → «Привет», Caps Lock is turned off), even when pressed
+  just after the first letter. If no keyboard reports the LED state, WaySwitch
+  assumes Caps Lock is off at startup and tracks key presses. Two capitals at
   the start of a word (`ПРивет` → «Привет», Shift released too late); a
   comma or period typed as the last Russian letter on the same key
   (`пирогб` → «пирог,»); particles typed together (`чтото` → «что-то», `кембы` → «кем бы»);

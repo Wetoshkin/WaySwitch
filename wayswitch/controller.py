@@ -195,7 +195,7 @@ class Controller:
         # Клик/фикс во время ожидания меняет контекст: клавиша-триггер уже
         # относится к прежнему месту и не должна попасть в новый буфер.
         self._focus_wait_boundary = False
-        self._focus_wait_queue: list[tuple[int, int, int]] = []
+        self._focus_wait_queue: list[tuple[int, int, int] | bool | None] = []
         self._key_depth = 0
         # Одна попытка пробуждения на эпизод простоя: у совсем упавшего
         # провайдера не должно быть дедлайна на каждую следующую клавишу.
@@ -415,7 +415,11 @@ class Controller:
         self._focus_wait_cancel = True
         if self._focus_waiting:
             self._focus_wait_boundary = True
-        for code, value, device_id in self._focus_wait_queue:
+        for event in self._focus_wait_queue:
+            if not isinstance(event, tuple):
+                self._apply_caps(event)
+                continue
+            code, value, device_id = event
             if value == 0:
                 self.buffer.note_release(code, device_id)
             elif value == 1:
@@ -453,7 +457,18 @@ class Controller:
         self._emit_status()
         return False
 
-    def set_caps(self, on: bool) -> None:
+    def set_caps(self, on: bool | None) -> None:
+        if self._focus_waiting:
+            self._focus_wait_queue.append(on)
+        else:
+            self._apply_caps(on)
+
+    def _apply_caps(self, on: bool | None) -> None:
+        # Без LED учитываем физическое нажатие в том же состоянии, что и автовыключение.
+        if on is None:
+            if self._caps_remapped():
+                return
+            on = not self.buffer.caps
         self.buffer.set_caps(on)
 
     # --- входящие события -------------------------------------------------------
@@ -483,8 +498,11 @@ class Controller:
         """Дослать отложенные за время ожидания клавиши в исходном порядке."""
         while self._focus_wait_queue:
             events, self._focus_wait_queue = self._focus_wait_queue, []
-            for code, value, device_id in events:
-                self.on_key(code, value, device_id)
+            for event in events:
+                if isinstance(event, tuple):
+                    self.on_key(*event)
+                else:
+                    self._apply_caps(event)
 
     def _focus_wait_cancelled(self, probe, epoch: int) -> bool:
         """Ожидание снимка отменяется, как только меняется его источник или режим."""
