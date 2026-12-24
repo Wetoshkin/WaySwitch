@@ -718,10 +718,11 @@ def test_repeated_main_checks_finish_within_request_deadline(monkeypatch):
     ("Test ghghbdtn", False),
     ("Test wrong!", False),
 ])
-def test_kde_firefox_declines_native_write_before_using_keys(app, text, safe):
+@pytest.mark.parametrize("role", [79, 11])
+def test_kde_firefox_declines_native_write_before_using_keys(app, text, safe, role):
     events = []
     tree = WorkerTree(events)
-    tree.nodes[FIELD].update(role=79, app_name=app)
+    tree.nodes[FIELD].update(role=role, app_name=app)
     tree.on_insert = lambda *_: True  # Firefox can acknowledge an unchanged field.
     tree.text = text
     tree.position = len(text)

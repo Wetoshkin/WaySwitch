@@ -724,7 +724,8 @@ def _keyboard_source_matches(tree, focus, source, stopped, context_provider) -> 
         log.debug("uinput verification: context-unavailable")
         return False
     check = _field_guard(tree, focus, context, stopped, context_provider=context_provider,
-                         roles=(61, 73, 79, 83, 85), require_editable=False, nested_keyboard=True)
+                         roles=(11, 61, 73, 79, 83, 85), require_editable=False,
+                         nested_keyboard=True)
     if check() != _OK:
         log.debug("uinput verification: field-unconfirmed")
         return False
