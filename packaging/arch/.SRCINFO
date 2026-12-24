@@ -1,6 +1,6 @@
 pkgbase = wayswitch
 	pkgdesc = Fixes words typed in the wrong keyboard layout on Wayland (ru/en)
-	pkgver = 1.2.12
+	pkgver = 1.2.13
 	pkgrel = 1
 	epoch = 1
 	url = https://github.com/Wetoshkin/WaySwitch
@@ -20,7 +20,7 @@ pkgbase = wayswitch
 	optdepends = ibus: запасной способ переключения раскладки в GNOME
 	optdepends = pipewire: звук при исправлении (pw-play)
 	backup = etc/xdg/autostart/wayswitch-session.desktop
-	source = wayswitch-1.2.12.tar.gz::https://github.com/Wetoshkin/WaySwitch/archive/2ae3948f8f53d95f88d9e705fa1cfc6ff55a5cb0.tar.gz
-	sha256sums = 969e65ae9f7c85d2048f9e5d8958f0fb76ec8d5c632dbd48b56a4ad986e316f7
+	source = wayswitch-1.2.13.tar.gz::https://github.com/Wetoshkin/WaySwitch/archive/6a5db512f7e70eee962eb47cd6c4ff68308b9267.tar.gz
+	sha256sums = a140ce8d914b869b303fed085321d4401a6c3ffba0c961a44fc4417d467ede28
 
 pkgname = wayswitch
