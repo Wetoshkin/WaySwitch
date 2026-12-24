@@ -526,3 +526,30 @@ def test_early_revert_after_space_learns_with_default_two_undos(real):
             press(ctrl, key.code)
         clock["t"] += 10
     assert "ghbdtn" in ctrl.detector.exceptions
+
+
+@pytest.mark.parametrize("word", ["оправа", "править"])
+def test_caps_after_first_letter_without_led(real, word):
+    ctrl, _, typist, corrected = make(real, RU)
+    for i, key in enumerate(keys_for_text(real[0], word, RU)):
+        if i == 1:
+            ctrl.set_caps(None)
+        press(ctrl, key.code)
+    press(ctrl, kc.KEY_SPACE)
+    assert corrected == [(word[0] + word[1:].upper(), word.capitalize(), False)]
+    assert not ctrl.buffer.caps
+    assert [c for c, _ in typist.taps()].count(kc.KEY_CAPSLOCK) == 1
+
+
+@pytest.mark.parametrize("state", [None, True])
+def test_caps_during_focus_wait_preserves_key_order(real, state):
+    ctrl, _, _, corrected = make(real, RU)
+    ctrl._focus_waiting = True
+    for i, key in enumerate(keys_for_text(real[0], "привет", RU)):
+        if i == 1:
+            ctrl.set_caps(state)
+        press(ctrl, key.code)
+    ctrl._focus_waiting = False
+    ctrl._replay_focus_queue()
+    press(ctrl, kc.KEY_SPACE)
+    assert corrected == [("пРИВЕТ", "Привет", False)]

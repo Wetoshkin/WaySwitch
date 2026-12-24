@@ -594,12 +594,12 @@ class Detector:
                       other_group: int) -> tuple[str, int] | None:
         """Слово набрано с нечаянно включённым Caps Lock: «пРИВЕТ» → «Привет».
 
-        Признак: Caps Lock горел на всём слове, первая буква — строчная (её
-        набрали с Shift, чтобы сделать заглавной), остальные — заглавные.
+        Признак: Caps Lock включён до слова или сразу после первой буквы.
+        Первая буква — строчная, остальные — заглавные.
         Исправленное слово должно быть в словаре — в этой раскладке или в
         другой («gHBDTN» → «Привет»). Возвращает (текст, раскладка).
         """
-        if len(keys) < 3 or not all(getattr(k, "caps", False) for k in keys):
+        if len(keys) < 3 or not all(getattr(k, "caps", False) for k in keys[1:]):
             return None
         for group in (current_group, other_group):
             lang = self.lang_of_group(group)

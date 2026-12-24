@@ -37,7 +37,7 @@ def classify(name: str, key_caps: set[int], *,
 class DeviceWatcher:
     def __init__(self, on_key: Callable[[int, int, int], None], on_click: Callable[[], None],
                  on_resync: Callable[[int, list[int]], None], on_gone: Callable[[int], None],
-                 on_caps: Callable[[bool], None],
+                 on_caps: Callable[[bool | None], None],
                  on_scroll: Callable[[], None] | None = None):
         self.on_key, self.on_click = on_key, on_click
         # Колесо мыши: само слово не трогает, но разрывает тап-жест (Ctrl+колесо
@@ -45,6 +45,7 @@ class DeviceWatcher:
         self.on_scroll = on_scroll
         self.on_resync, self.on_gone, self.on_caps = on_resync, on_gone, on_caps
         self._devices: dict[str, tuple] = {}  # путь → (dev, device_id, kind, source_id)
+        self._caps_led: set[str] = set()
         self._next_id = 1
         self._monitor = None
         self._pending_opens: dict[str, int] = {}
@@ -153,6 +154,7 @@ class DeviceWatcher:
             dev.close()
             return
         if kind == "keyboard" and ecodes.LED_CAPSL in capabilities.get(ecodes.EV_LED, []):
+            self._caps_led.add(path)
             try:
                 self.on_caps(ecodes.LED_CAPSL in dev.leds())
             except OSError:
@@ -171,6 +173,7 @@ class DeviceWatcher:
         entry = self._devices.pop(path, None)
         if not entry:
             return
+        self._caps_led.discard(path)
         dev, device_id, kind, source = entry
         GLib.source_remove(source)
         try:
@@ -228,7 +231,11 @@ class DeviceWatcher:
             if kind != "keyboard":
                 continue
             self.on_key(ev.code, ev.value, device_id)
-            if ev.code == kc.KEY_CAPSLOCK and ev.value == 0:
+            if ev.code != kc.KEY_CAPSLOCK:
+                continue
+            if ev.value == 1 and not self._caps_led:
+                self.on_caps(None)
+            elif ev.value == 0 and path in self._caps_led:
                 try:
                     self.on_caps(ecodes.LED_CAPSL in dev.leds())
                 except OSError:
