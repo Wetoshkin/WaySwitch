@@ -16,6 +16,42 @@ def test_span_result_contract():
     assert failed.source_text is None and failed.target_text is None
     done = editable.SpanResult("done", True)
     assert done.committed is True and done.source_text is None and done.target_text is None
+    unsupported = editable.SpanResult(editable.UNSUPPORTED, False)
+    assert unsupported.status == "unsupported" and unsupported.committed is False
+
+
+class _FakeDbusError(Exception):
+    pass
+
+
+@pytest.mark.parametrize("remote,expected", [
+    ("org.freedesktop.DBus.Error.NotSupported", a11y.NOT_SUPPORTED),
+    ("org.freedesktop.DBus.Error.NoReply", None),
+])
+def test_dbus_insert_reports_not_supported_as_editing_unsupported(remote, expected):
+    tree = object.__new__(a11y._DbusTree)
+    tree._GLib = SimpleNamespace(
+        Variant=lambda signature, args: (signature, args),
+        VariantType=lambda signature: signature,
+        Error=_FakeDbusError,
+    )
+    tree._Gio = SimpleNamespace(
+        DBusCallFlags=SimpleNamespace(NONE=0),
+        DBusError=SimpleNamespace(get_remote_error=lambda _exc: remote),
+    )
+    tree._before_write = lambda: True
+
+    def call_sync(_bus, _path, iface, method, *_args):
+        if method == "GetApplication":
+            return SimpleNamespace(unpack=lambda: ((FIELD[0], "/app"),))
+        if method == "Get":
+            return SimpleNamespace(unpack=lambda: ("Rune",))
+        if method == "InsertText":
+            raise _FakeDbusError("edit failed")
+        raise AssertionError(method)
+
+    tree._conn = SimpleNamespace(call_sync=call_sync)
+    assert tree.insert_text(FIELD, 0, "x") is expected
 
 
 def test_non_libreoffice_has_no_native_attempt(monkeypatch):
@@ -1710,6 +1746,23 @@ def test_plain_field_without_editable_interface_keeps_original_transport(plain_n
     assert editable.try_replace_kde(native.focus, SOURCE, TARGET,
                                     native.commit, native.stopped) is None
     assert native.tree.reads == native.tree.writes == native.committed == []
+
+
+def test_plain_field_not_supported_insert_is_uncommitted_unsupported(plain_native):
+    native = plain_native
+
+    def insert_not_supported(node, start, text):
+        assert node == FIELD
+        native.tree.writes.append(("insert", start, text))
+        return a11y.NOT_SUPPORTED
+
+    native.tree.insert_text = insert_not_supported
+    result = editable.try_replace_kde(native.focus, SOURCE, TARGET,
+                                      native.commit, native.stopped)
+    assert result == editable.SpanResult(editable.UNSUPPORTED, False)
+    assert native.tree.writes == [("insert", 5, TARGET)]
+    assert native.tree.text == "Test " + SOURCE
+    assert native.committed == [True]
 
 
 @pytest.fixture

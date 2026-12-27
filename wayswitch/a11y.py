@@ -61,6 +61,10 @@ TEXT = "org.a11y.atspi.Text"
 HYPERTEXT = "org.a11y.atspi.Hypertext"
 HYPERLINK = "org.a11y.atspi.Hyperlink"
 
+# Провайдер объявил EditableText, но отказался выполнять правку:
+# это не сбой после записи, а признак, что поле надо править клавишами.
+NOT_SUPPORTED = object()
+
 # Оболочки и оконные менеджеры: их узлы at-spi тоже бывают «в фокусе» (панель,
 # обзор), но печатает человек не в них. Иначе при любом окне на экране
 # активной программой оказывалась бы «gnome-shell».
@@ -765,9 +769,22 @@ class _DbusTree:
 
         self._conn, self._Gio, self._GLib = conn, Gio, GLib
         self._before_write: Callable[[], bool] | None = None
+        self._not_supported = False
+
+    def _is_not_supported(self, exc: Exception) -> bool:
+        get_remote = getattr(getattr(self._Gio, "DBusError", None),
+                             "get_remote_error", None)
+        if callable(get_remote):
+            try:
+                if get_remote(exc) == "org.freedesktop.DBus.Error.NotSupported":
+                    return True
+            except Exception:  # noqa: BLE001 — проверка ошибки не должна менять исход вызова
+                pass
+        return "org.freedesktop.DBus.Error.NotSupported" in str(exc)
 
     def _call(self, node, iface: str, method: str, arg, sig: str):
         GLib, Gio = self._GLib, self._Gio
+        self._not_supported = False
         try:
             reply_type = GLib.VariantType(sig)
             if (iface == "org.a11y.atspi.EditableText"
@@ -778,7 +795,10 @@ class _DbusTree:
             return self._conn.call_sync(node[0], node[1], iface, method, arg,
                                         reply_type, Gio.DBusCallFlags.NONE, 400,
                                         None).unpack()
-        except GLib.Error:
+        except GLib.Error as exc:
+            if (iface == "org.a11y.atspi.EditableText" and method == "InsertText"
+                    and self._is_not_supported(exc)):
+                self._not_supported = True
             return None
 
     def children(self, node):
@@ -856,8 +876,11 @@ class _DbusTree:
         # Qt resizes a QString using this length; other bridges use AT-SPI's UTF-8 bytes.
         size = len(text.encode("utf-16-le")) // 2 if toolkit.casefold() == "qt" else len(
             text.encode("utf-8"))
+        self._not_supported = False
         got = self._call(node, "org.a11y.atspi.EditableText", "InsertText",
                          self._GLib.Variant("(isi)", (start, text, size)), "(b)")
+        if self._not_supported:
+            return NOT_SUPPORTED
         return got[0] if got else None
 
     def delete_text(self, node, start, end):

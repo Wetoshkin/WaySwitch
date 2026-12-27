@@ -27,7 +27,7 @@ from wayswitch.actuator import (
     execute,
     plan_fix,
 )
-from wayswitch.editable import SpanResult
+from wayswitch.editable import UNSUPPORTED, SpanResult
 
 FOCUS = FocusSnapshot("soffice", False, 100.0, ("libreoffice-writer",), (":1.5", "/field"))
 
@@ -110,6 +110,64 @@ def test_key_typist_unsupported_before_setup_uses_original_keys():
     assert typist.taps() == expected
     assert backend.set_calls == [RU]
     assert len(replacer.calls) == 1
+
+
+def test_key_typist_not_supported_edit_restores_setup_and_uses_keys():
+    plan = key_plan()
+    typist, backend = RecordingTypist(), FakeBackend(current=US)
+
+    def native(commit, stopped):
+        stopped.use_fast_switch()
+        assert stopped.reserve_anchor() is True
+        assert commit() is True
+        return SpanResult(UNSUPPORTED, False)
+
+    replacer = RecordingReplacer(native)
+    assert execute(plan, typist, backend, restore_group=US, native_replacer=replacer) == DONE
+    expected = [(kc.KEY_BACKSPACE, False)] * 7 + plan.steps[-1].keys
+    assert typist.taps() == expected
+    # Подготовка переключила раскладку, откат вернул прежнюю, клавишный путь — снова целевую.
+    assert backend.set_calls == [RU, US, RU]
+    assert backend.current() == RU
+    assert len(replacer.calls) == 1
+
+
+def test_key_typist_not_supported_early_fix_aborts_without_leaving_switched_layout():
+    plan = key_plan()
+    plan.require_verified = True
+    typist, backend = RecordingTypist(), FakeBackend(current=US)
+
+    def native(commit, stopped):
+        stopped.use_fast_switch()
+        assert stopped.reserve_anchor() is True
+        assert commit() is True
+        return SpanResult(UNSUPPORTED, False)
+
+    assert execute(plan, typist, backend, restore_group=US,
+                   native_replacer=RecordingReplacer(native)) == ABORTED
+    assert typist.taps() == []
+    assert backend.set_calls == [RU, US]
+    assert backend.current() == US
+
+
+def test_key_typist_not_supported_edit_restores_caps_before_keyboard_path():
+    plan = key_plan(caps_off=True)
+    typist, backend = RecordingTypist(), FakeBackend(current=US)
+
+    def native(commit, stopped):
+        stopped.use_fast_switch()
+        assert stopped.reserve_anchor() is True
+        assert commit() is True
+        return SpanResult(UNSUPPORTED, False)
+
+    outcome = {}
+    assert execute(plan, typist, backend, restore_group=US, outcome=outcome,
+                   native_replacer=RecordingReplacer(native)) == DONE
+    taps = typist.taps()
+    assert taps[:3] == [(kc.KEY_CAPSLOCK, False)] * 3
+    assert taps[3:] == ([(kc.KEY_BACKSPACE, False)] * 7 + plan.steps[-1].keys)
+    assert backend.set_calls == [RU, US, RU]
+    assert outcome["caps_off"] is True
 
 
 @pytest.mark.parametrize("failure", ["failed", "exception", "none"])

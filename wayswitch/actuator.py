@@ -27,7 +27,8 @@ from wayswitch.keymap import Keymap
 if TYPE_CHECKING:
     from wayswitch.a11y import FocusSnapshot
 
-DONE, ABORTED, FAILED, UNCERTAIN = "done", "aborted", "failed", "uncertain"
+DONE, ABORTED, FAILED, UNCERTAIN, UNSUPPORTED = (
+    "done", "aborted", "failed", "uncertain", "unsupported")
 ALL_MODIFIERS = (kc.KEY_LEFTSHIFT, kc.KEY_RIGHTSHIFT, kc.KEY_LEFTCTRL, kc.KEY_RIGHTCTRL,
                  kc.KEY_LEFTALT, kc.KEY_RIGHTALT, kc.KEY_LEFTMETA, kc.KEY_RIGHTMETA)
 
@@ -205,6 +206,28 @@ class _Run:
 
     def commit(self) -> None:
         self.committed = True
+
+    def interrupted(self) -> bool:
+        """Был ли ввод или стоп после начала операции."""
+        return self._abort() or self._stop()
+
+    def cancel_native_setup(self) -> None:
+        """Нативная запись не началась: вернуть раскладку, Caps и обычный транспорт."""
+        self.committed = False
+        self.fast_switch = False
+        self.write_checked = False
+        caps, self.caps_toggle = self.caps_toggle, None
+        if caps is not None:
+            try:
+                caps()
+            except Exception as exc:  # noqa: BLE001 — откат по возможности
+                log.warning("не удалось вернуть Caps Lock: %s", type(exc).__name__)
+        if self.switched and self.restore_group is not None:
+            try:
+                self.backend.set(self.restore_group)
+            except Exception as exc:  # noqa: BLE001 — откат по возможности
+                log.warning("не удалось вернуть раскладку: %s", type(exc).__name__)
+        self.switched = False
 
     def validate_write(self) -> bool:
         try:
@@ -441,6 +464,15 @@ def _attempt_native(plan: Plan, run: _Run, setup,
         if (run.committed or run.switched or run.caps_toggle is not None
                 or started or stop.anchor_reserved):
             return FAILED
+        if (precheck_hold and run.blocked()) or run.aborted():
+            return ABORTED
+        return _NATIVE_FALLBACK
+    if result.status == UNSUPPORTED:
+        # Провайдер отказался редактировать до изменения текста: снимаем
+        # подготовку и повторяем обычным клавиатурным транспортом.
+        if run.interrupted():
+            return FAILED
+        run.cancel_native_setup()
         if (precheck_hold and run.blocked()) or run.aborted():
             return ABORTED
         return _NATIVE_FALLBACK
