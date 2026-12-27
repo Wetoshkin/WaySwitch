@@ -33,6 +33,7 @@ ACTIVE = 1
 DEFUNCT = 6
 EDITABLE = 7
 FOCUSED = 12
+MULTI_LINE = 17
 SHOWING = 25
 
 # Снимок старше этого возраста считается недостоверным: лучше не мешать
@@ -843,14 +844,17 @@ class _DbusTree:
         got = self._call(node, TEXT, "GetText", self._GLib.Variant("(ii)", (start, end)), "(s)")
         return got[0] if got else None
 
+    def toolkit_name(self, node):
+        application = self._call(node, ACC, "GetApplication", None, "((so))")
+        if not application or application[0][0] != node[0]:
+            return None
+        return self._property(application[0], "org.a11y.atspi.Application", "ToolkitName")
+
     def insert_text(self, node, start, text):
         if (type(start) is not int or not 0 <= start <= 0x7FFFFFFF
                 or not isinstance(text, str) or not 0 < len(text) <= 512):
             return None
-        application = self._call(node, ACC, "GetApplication", None, "((so))")
-        if not application or application[0][0] != node[0]:
-            return None
-        toolkit = self._property(application[0], "org.a11y.atspi.Application", "ToolkitName")
+        toolkit = self.toolkit_name(node)
         if not isinstance(toolkit, str) or not toolkit:
             return None
         # Qt resizes a QString using this length; other bridges use AT-SPI's UTF-8 bytes.
