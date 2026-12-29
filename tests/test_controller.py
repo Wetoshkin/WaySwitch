@@ -2323,7 +2323,10 @@ def test_shell_browser_first_word_stays_private_after_late_focus(env):
     assert env["corrected"] == []
 
 
-def test_deferred_first_word_precedes_later_word_decision(env):
+@pytest.mark.parametrize("kde", [False, True])
+def test_deferred_first_word_precedes_later_word_decision(env, kde):
+    if kde:
+        env["backend"].name = "kde"
     ctrl = env["ctrl"]
     ctrl.set_probe(FieldProbe(env["clock"]))
     native = RecordingReplacer()
@@ -2334,6 +2337,9 @@ def test_deferred_first_word_precedes_later_word_decision(env):
 
     type_text(env, "ghbdtn ")
     assert len(timers) == 1
+    if kde:
+        assert timers[0][0] > 0.080
+        env["clock"].now += 0.080
     type_text(env, "vbh ")
     drain(queue)
     assert native.native == []

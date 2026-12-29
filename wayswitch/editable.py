@@ -171,6 +171,18 @@ def _physical_count(stopped):
     return value if type(value) is int and 0 <= value <= 1024 else None
 
 
+def _qt_line_reset(tree, node, changes, old_count, new_count):
+    """QLineEdit reports a local edit as a delete/insert of the entire line."""
+    if (type(old_count) is not int or type(new_count) is not int
+            or changes != [("delete", 0, old_count), ("insert", 0, new_count)]):
+        return False
+    state = tree.state(node)
+    if not state or a11y._state_bit(state, a11y.MULTI_LINE) or tree.role(node) != 61:
+        return False
+    toolkit = tree.toolkit_name(node)
+    return isinstance(toolkit, str) and toolkit.casefold() == "qt"
+
+
 def _live_focus(stopped, expected, now):
     """Свежий снимок фокуса контроллера как доказательство того же поля.
 
@@ -375,8 +387,10 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
             return SpanResult("aborted")
 
         eventless = libreoffice_component(focus) == "calc"
+        qt_reset = False
 
         def confirmed(first, before, after, kind, size, initial_count):
+            nonlocal qt_reset
             if not safe():
                 return False
             for _ in range(3):
@@ -410,6 +424,17 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
                         and final_caret == anchor_caret + appended + delta
                         and read(start, start + len(after)) == after
                         and safe() and not stopped())
+            # Qt moves the caret to the end. A reset gives no range information:
+            # require the exact readback above and no concurrent input or size drift.
+            if (physical_base is not None and (kind == "insert" or qt_reset)
+                    and _qt_line_reset(tree, node, changes, initial_count, current_count)):
+                qt_reset = True
+                return (n2 == physical_base and type(current_caret) is int
+                        and initial_count == anchor_count - len(source) + len(before)
+                        and current_count == anchor_count - len(source) + len(after)
+                        and current_caret == current_count)
+            if qt_reset:  # Both steps must report the same kind of reset.
+                return False
             if _edits(changes, before, after, start, kind, size, initial_count, current_count):
                 return True
             # Lost outside-span notifications need independent kernel input and caret proof.
@@ -474,12 +499,24 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
         delete_count = tree.character_count(node)
         if type(delete_count) is not int or not safe():
             return SpanResult("failed", True)
+        if qt_reset:
+            _drain_thread_events()
+            if (len(events) != first + 2 or delete_count != anchor_count + len(target)
+                    or tree.caret(node) != delete_count or _physical_count(stopped) != physical_base
+                    or stopped()):
+                return SpanResult("failed", True)
         if tree.delete_text(node, start + len(target), start + len(combined)) is not True:
             return SpanResult("failed", True)
         if read(start, start + len(target)) != target:
             return SpanResult("failed", True)
         if not confirmed(second, combined, target, "delete", len(source), delete_count):
             return SpanResult("failed", True)
+        if qt_reset and anchor_caret < anchor_count:
+            end = start + len(target)
+            if (not safe() or tree.caret(node) != delete_count - len(source)
+                    or _physical_count(stopped) != physical_base or stopped()
+                    or not tree.set_caret(node, end) or tree.caret(node) != end or not safe()):
+                return SpanResult("failed", True)
         if cursor is not None and (
                 not safe() or _physical_count(stopped) != 0 or tree.selection_count(node) != 0
                 or tree.caret(node) != start + len(target)

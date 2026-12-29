@@ -1558,6 +1558,101 @@ def plain_native(kde_native):
     return native
 
 
+@pytest.fixture
+def qt_line(plain_native):
+    """QLineEdit reports each edit as a full reset and moves the caret to the end."""
+    n = plain_native
+    tree = n.tree
+    tree.field_role = 61
+    tree.toolkit_name = lambda node: "Qt"
+    tree.silent_events = True
+
+    def reset():
+        action, start, value = tree.writes[-1]
+        delta = len(value) if action == "insert" else start - value
+        tree.position = len(tree.text)
+        n.events.extend([("delete", 0, tree.position - delta), ("insert", 0, tree.position)])
+
+    def set_caret(node, offset):
+        tree.position = offset
+        return True
+
+    tree.set_caret = set_caret
+    tree.after_insert = tree.after_delete = reset
+    return n
+
+
+@pytest.mark.parametrize("source,target,suffix", [
+    ("ghbd", "прив", "/"), (SOURCE, TARGET, ""), ("руддщ", "hello", "/next"),
+    ("abc", "longer", "/"),
+])
+def test_qt_line_edit_confirms_both_resets_and_restores_caret(qt_line, source, target, suffix):
+    tree = qt_line.tree
+    tree.text = "/tmp/" + source + suffix
+    tree.position = 5 + len(source)
+    assert kde_replace(qt_line, source, target) == editable.SpanResult("done", True)
+    assert tree.text == "/tmp/" + target + suffix
+    assert tree.position == 5 + len(target)
+    assert tree.writes == [("insert", 5, target),
+                           ("delete", 5 + len(target), 5 + len(target) + len(source))]
+    assert all(start >= 5 and end <= 5 + len(source + target) for start, end in tree.reads)
+
+
+@pytest.mark.parametrize("change", ["toolkit", "multiline", "size", "offset", "extra",
+                                     "caret", "keypress", "focus", "content"])
+def test_unverified_qt_reset_never_deletes_source(qt_line, change):
+    n = qt_line
+    tree = n.tree
+    reset = tree.after_insert
+
+    def disrupt():
+        reset()
+        if change == "toolkit":
+            tree.toolkit_name = lambda node: "gtk"
+        elif change == "multiline":
+            state = tree.state
+            tree.state = lambda node: [state(node)[0] | (1 << a11y.MULTI_LINE)]
+        elif change == "size":
+            n.events[0] = ("delete", 0, 11)
+        elif change == "offset":
+            n.events[-1] = ("insert", 1, 19)
+        elif change == "extra":
+            n.events.append(("insert", 0, 1))
+        elif change == "caret":
+            tree.position -= 1
+        elif change == "keypress":
+            n.physical[0] += 1
+        elif change == "focus":
+            tree.focused = False
+        else:
+            tree.text = tree.text[:-1] + "!"
+
+    tree.after_insert = disrupt
+    assert kde_replace(n) == editable.SpanResult("failed", True)
+    assert tree.writes == [("insert", 5, TARGET)]
+
+
+def test_late_input_after_qt_insert_confirmation_preserves_original(qt_line):
+    tree = qt_line.tree
+
+    def toolkit(node):
+        qt_line.physical[0] += 1
+        return "Qt"
+
+    tree.toolkit_name = toolkit
+    assert kde_replace(qt_line) == editable.SpanResult("failed", True)
+    assert tree.writes == [("insert", 5, TARGET)]
+
+
+def test_qt_line_edit_requires_second_reset_before_moving_caret(qt_line):
+    tree = qt_line.tree
+    tree.text += "/"
+    tree.after_delete = lambda: None
+    tree.set_caret = lambda *_: pytest.fail("Missing confirmation for DeleteText")
+    assert kde_replace(qt_line) == editable.SpanResult("failed", True)
+    assert tree.text == "Test " + TARGET + "/"
+
+
 @pytest.mark.parametrize("entry", ["try_replace", "try_replace_kde"])
 def test_plain_field_native_replacement_preserves_append_before_first_insert(plain_native, entry):
     native = plain_native
