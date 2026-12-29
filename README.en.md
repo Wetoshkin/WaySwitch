@@ -78,7 +78,10 @@ locale; correction supports the Russian ↔ English pair.
   Keyboard retyping waits for Space so continued typing
   cannot mix with a prefix replacement. The same restriction applies to URLs.
 - **Transliteration and numbers in words** for the selected text, on keys of
-  your choice, in supported AT-SPI fields.
+  your choice, in supported AT-SPI fields. Select an integer with no separators
+  or group digits in threes from the right. Use the same separator throughout,
+  either a space (including a nonbreaking space) or an apostrophe. For example,
+  `1 250` is accepted and `12 34` is left unchanged.
 - **Undo that learns.** The same gesture right after an automatic fix
   restores the word; after two undos it is added to exceptions. The threshold
   is configurable.

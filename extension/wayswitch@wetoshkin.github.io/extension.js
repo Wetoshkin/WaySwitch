@@ -372,11 +372,13 @@ export default class WaySwitchExtension extends Extension {
             invocation.return_dbus_error('org.freedesktop.DBus.Error.Failed', 'layout unavailable');
             return;
         }
-        const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+        const timeoutMs = 1500;
+        const expires = GLib.get_monotonic_time() + timeoutMs * 1000;
+        const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
             this._layout = null;
             return GLib.SOURCE_REMOVE;
         });
-        this._layout = {id, src, win, timer, focus: Main.inputMethod?.currentFocus};
+        this._layout = {id, src, win, timer, expires, focus: Main.inputMethod?.currentFocus};
         try {
             src.activate(true);
         } catch {
@@ -394,7 +396,8 @@ export default class WaySwitchExtension extends Extension {
         let ok = false;
         if (pending?.id === id) {
             this._clearLayout();
-            ok = pending.win === global.display.focus_window &&
+            ok = GLib.get_monotonic_time() < pending.expires &&
+                pending.win === global.display.focus_window &&
                 pending.focus === Main.inputMethod?.currentFocus &&
                 pending.src === this._ism.currentSource && this.HasLayoutAck();
         }

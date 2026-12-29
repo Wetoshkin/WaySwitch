@@ -196,7 +196,7 @@ class Controller:
         # Клик/фикс во время ожидания меняет контекст: клавиша-триггер уже
         # относится к прежнему месту и не должна попасть в новый буфер.
         self._focus_wait_boundary = False
-        self._focus_wait_queue: list[tuple[int, int, int] | bool | None] = []
+        self._focus_wait_queue: deque[tuple[int, int, int] | bool | None] = deque()
         self._key_depth = 0
         # Одна попытка пробуждения на эпизод простоя: у совсем упавшего
         # провайдера не должно быть дедлайна на каждую следующую клавишу.
@@ -496,18 +496,23 @@ class Controller:
             self._on_key(code, value, device_id)
         finally:
             self._key_depth -= 1
-            if self._key_depth == 0:
-                self._replay_focus_queue()
+            self._replay_focus_queue()
 
     def _replay_focus_queue(self) -> None:
         """Дослать отложенные за время ожидания клавиши в исходном порядке."""
-        while self._focus_wait_queue:
-            events, self._focus_wait_queue = self._focus_wait_queue, []
-            for event in events:
+        if self._key_depth or not self._focus_wait_queue:
+            return
+        # Повторное ожидание фокуса дописывает события в хвост той же очереди.
+        self._key_depth += 1
+        try:
+            while self._focus_wait_queue:
+                event = self._focus_wait_queue.popleft()
                 if isinstance(event, tuple):
-                    self.on_key(*event)
+                    self._on_key(*event)
                 else:
                     self._apply_caps(event)
+        finally:
+            self._key_depth -= 1
 
     def _focus_wait_cancelled(self, probe, epoch: int) -> bool:
         """Ожидание снимка отменяется, как только меняется его источник или режим."""
@@ -565,8 +570,7 @@ class Controller:
                 timeout=0.35 if prepare_kde and not self._after_switch else None)
         finally:
             self._focus_waiting = False
-            if self._key_depth == 0:
-                self._replay_focus_queue()
+            self._replay_focus_queue()
         if fresh is not None:
             self._focus_wake_attempted = False
             if prepare_kde and not is_firefox_app_name(fresh.app):
