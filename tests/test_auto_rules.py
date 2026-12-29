@@ -273,6 +273,8 @@ def test_guard_skips_fix_after_backspace():
 def test_guard_expires_and_fix_works_again():
     env = make_env()
     env["backend"].current_index = US
+    # Удалён известный символ, а не часть текста за границей буфера.
+    type_keys(env, keys_for_text(env["km"], "x", US))
     env["ctrl"].on_key(kc.KEY_BACKSPACE, 1, 1)
     env["ctrl"].on_key(kc.KEY_BACKSPACE, 0, 1)
     env["clock"].now += 2.0  # окно защиты прошло

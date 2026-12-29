@@ -2280,8 +2280,8 @@ msgstr "pause_hotkey: допустимы только pause и scrolllock (scrol
 msgid "pause_hotkey: Pause is already used by the manual gesture"
 msgstr "pause_hotkey: Pause уже занята ручным жестом"
 
-msgid "cycle the case of selected text"
-msgstr "циклически изменить регистр выделенного текста"
+msgid "change the case of selected text"
+msgstr "изменить регистр выделенного текста"
 
 msgid "convert selected words to a target layout"
 msgstr "перевести выделенные слова в выбранную раскладку"
@@ -2295,8 +2295,23 @@ msgstr "Не удалось подтвердить изменение выдел
 msgid "Change case"
 msgstr "Сменить регистр"
 
-msgid "lower → UPPER → Word Capitals for selected text"
-msgstr "строчные → ПРОПИСНЫЕ → Каждое Слово С Заглавной"
+msgid "Use the selected case mode"
+msgstr "Применить выбранный режим к выделенному тексту"
+
+msgid "Case conversion"
+msgstr "Режим смены регистра"
+
+msgid "Cycle through cases"
+msgstr "По циклу"
+
+msgid "Sentence case"
+msgstr "Как в предложении"
+
+msgid "Invert case"
+msgstr "Инвертировать регистр"
+
+msgid "override the configured case mode"
+msgstr "выбрать режим смены регистра для одного вызова"
 
 msgid "Press a key to change the case of selected text"
 msgstr "Нажмите клавишу для смены регистра выделенного текста"

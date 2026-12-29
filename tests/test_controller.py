@@ -2633,3 +2633,125 @@ def test_word_finished_while_locked_does_not_suppress_first_new_word(env, bounda
     ctrl.set_locked(False)
     type_text(env, "ghbdtn ")
     assert ctrl.stats["corrections"] == 1
+
+
+def test_punctuated_layout_undo_restores_original_and_spaces(env):
+    type_text(env, "ghbdtn,  ")
+    assert env["corrected"] == [("ghbdtn,", "привет,", False)]
+    env["typist"].events.clear()
+    assert env["ctrl"].manual_word()
+    assert typed_text(env) == "\b" * 9 + "ghbdtn,  "
+    assert env["backend"].current() == US
+
+
+def test_disabled_punctuation_does_not_guess_a_comma(env):
+    env["ctrl"].config.general.punct_fix = False
+    type_text(env, "ghbdtn, ")
+    assert not typed_text(env).endswith("привет, ")
+
+
+@pytest.mark.parametrize("delay", [0.0, 1.1, 3.0])
+@pytest.mark.parametrize("code", [kc.KEY_LEFT, kc.KEY_BACKSPACE])
+def test_edit_fragment_ends_at_space_not_at_timer(env, code, delay):
+    if code == kc.KEY_LEFT:
+        type_text(env, "abc")
+    tap(env, code)
+    env["clock"].now += delay
+    type_text(env, "ghbdtn ")
+    assert not env["corrected"]
+    type_text(env, "ghbdtn ")
+    assert env["corrected"] == [("ghbdtn", "привет", False)]
+
+
+def test_manual_can_still_fix_edited_fragment(env):
+    type_text(env, "abc")
+    tap(env, kc.KEY_LEFT)
+    env["clock"].now += 3.0
+    type_text(env, "ghbdtn")
+    assert env["ctrl"].manual_word()
+    assert typed_text(env) == "\b" * 6 + "привет"
+
+
+@pytest.mark.parametrize("action", ["click", "tab", "enter"])
+def test_fragment_guard_does_not_cross_input_boundaries(env, action):
+    type_text(env, "foo")
+    tap(env, kc.KEY_LEFT)
+    if action == "click":
+        env["ctrl"].on_click()
+    else:
+        tap(env, kc.KEY_TAB if action == "tab" else kc.KEY_ENTER)
+    type_text(env, "ghbdtn ")
+    assert env["corrected"] == [("ghbdtn", "привет", False)]
+
+
+def test_edited_fragment_has_no_early_url_rewrite(env):
+    probe = LateFieldProbe(env["clock"])
+    probe.confirmed = True
+    env["ctrl"].set_probe(probe)
+    env["ctrl"].native_replacer = RecordingReplacer()
+    type_text(env, "foo")
+    tap(env, kc.KEY_LEFT)
+    env["clock"].now += 1.1
+    env["backend"].current_index = RU
+    type_text(env, "реезыЖ..")
+    assert not env["ctrl"].native_replacer.native
+    type_text(env, " реезыЖ..")
+    assert env["ctrl"].native_replacer.native == [("реезыЖ..", "https://")]
+
+
+@pytest.mark.parametrize("event", ["pause", "lock", "resync", "removed", "layout"])
+def test_fragment_does_not_survive_buffer_invalidation(env, event):
+    ctrl = env["ctrl"]
+    type_text(env, "word")
+    tap(env, kc.KEY_LEFT)
+    if event == "pause":
+        ctrl.pause()
+        tap(env, kc.KEY_BACKSPACE)
+        ctrl.resume()
+    elif event == "lock":
+        ctrl.set_locked(True)
+        ctrl.set_locked(False)
+        ctrl.resume(confirm_lock=True)
+    elif event == "resync":
+        ctrl.on_resync(1, [])
+    elif event == "removed":
+        ctrl.on_device_gone(1)
+    else:
+        ctrl.on_layout_changed(US, external=True)
+    env["clock"].now += 3
+    type_text(env, "ghbdtn ")
+    assert env["corrected"] == [("ghbdtn", "привет", False)]
+
+
+@pytest.mark.parametrize("source,converted", [
+    ("Ghbdtn", "Привет"), ("ghbdtn  ", "привет  "), ("ghbdtn, ", "привет, "),
+    ("ghbdtn.  ", "привет.  "), ("ghbdtn...", "привет..."), ("cj,frf", "собака"),
+    ("ghbdtn? ", "привет, "),
+])
+def test_pause_every_step_preserves_exact_word(env, source, converted):
+    cfg = Config()
+    cfg.general.auto_correct = False
+    cfg.gesture.manual = "pause_key"
+    env["ctrl"].reload_config(cfg)
+    type_text(env, source)
+    for step in range(10):
+        env["typist"].events.clear()
+        tap(env, kc.KEY_PAUSE)
+        expected = source if step % 2 else converted
+        assert typed_text(env) == "\b" * len(source) + expected
+        assert env["backend"].current() == (US if step % 2 else RU)
+        assert not env["typist"].stuck()
+    assert not env["exceptions"]
+    assert env["ctrl"].stats["undo"] == 0
+
+
+def test_manual_punctuation_is_invalid_after_click(env):
+    type_text(env, "ghbdtn,")
+    ctrl = env["ctrl"]
+    assert ctrl.manual_word()
+    assert typed_text(env).endswith("привет,")
+    ctrl.on_click()
+    type_text(env, "привет,")
+    env["typist"].events.clear()
+    assert ctrl.manual_word()
+    assert typed_text(env).endswith("ghbdtn?")

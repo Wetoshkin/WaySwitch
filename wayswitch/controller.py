@@ -116,6 +116,7 @@ class LastFix:
     # его дописали: по нему потом сбрасывается счётчик отмен.
     word: str = ""
     secret: bool = False
+    manual_punctuation: bool = False
 
 
 class Controller:
@@ -250,6 +251,7 @@ class Controller:
         # Время последней правки текста руками и последней ручной смены
         # раскладки: в это окно автоисправление не вмешивается.
         self._last_edit_at: float | None = None
+        self._editing_fragment = False
         self._last_key_press = 0.0
         self._last_external_layout_at: float | None = None
         self._layout_shortcut_partial_at: float | None = None
@@ -351,6 +353,7 @@ class Controller:
 
     def pause(self) -> None:
         self.paused = True
+        self._end_edit()
         self._alt_tab = self._after_switch = False
         self._layout_shortcut_partial_at = None
         if self.busy:
@@ -379,6 +382,7 @@ class Controller:
 
     def set_locked(self, on: bool) -> None:
         self.locked = on
+        self._end_edit()
         if on:
             self._alt_tab = self._after_switch = False
             self._layout_shortcut_partial_at = None
@@ -411,6 +415,7 @@ class Controller:
         if active == self._compositor_modal:
             return
         self._compositor_modal = active
+        self._end_edit()
         self._focus_after_modal = None if active else self.clock()
         self._focus_wait_cancel = True
         if self._focus_waiting:
@@ -651,7 +656,11 @@ class Controller:
             # Любая другая клавиша рвёт серию Shift: результат второго тапа
             # больше не может управлять будущей фразой.
             self._word_gesture = None
-        if value == 1 and code in kc.EDIT_KEYS:
+        if (value and self._last_fix and self._last_fix.manual_punctuation
+                and code not in self._gesture_keys and code not in kc.SHIFT_KEYS
+                and code != kc.KEY_PAUSE):
+            self._last_fix = None
+        if value == 1 and code in kc.EDIT_KEYS and not self.paused:
             self._last_edit_at = now
         if value == 1 and self.probe is not None \
                 and not (self.busy or self.paused or self.locked):
@@ -758,6 +767,13 @@ class Controller:
             self._buffer_private = False
         if value == 1 and code not in kc.MODIFIER_KEYS and not self.buffer.command_held():
             self._layout_shortcut_partial_at = None
+        if value == 1 and code in kc.EDIT_KEYS and not self.paused:
+            if code in (kc.KEY_LEFT, kc.KEY_RIGHT, kc.KEY_DELETE):
+                self._editing_fragment |= bool(self.buffer.current_word())
+            elif code == kc.KEY_BACKSPACE:
+                self._editing_fragment |= self.buffer.is_empty()
+        elif value == 1 and (code in kc.RESET_KEYS or code in kc.META_KEYS):
+            self._end_edit()
         event = self.buffer.feed(code, value, device_id, now)
         if event is not None and event.reset_before:
             self._buffer_private = False
@@ -783,6 +799,11 @@ class Controller:
                 self.buffer.reset()
                 self._clear_context()
             return
+        if value == 1 and code == kc.KEY_SPACE and self._editing_fragment:
+            self._end_edit()
+            if self.config.general.edit_guard_sec > 0:
+                self.context.append(None)
+                return
         if event is None:
             return
         if event.kind == "reset":
@@ -844,6 +865,7 @@ class Controller:
             self.manual_phrase(from_gesture=True)
 
     def on_click(self) -> None:
+        self._end_edit()
         self._alt_tab = self._after_switch = False
         self._focus_boundary_at = self.clock()
         self._layout_shortcut_partial_at = None
@@ -897,6 +919,7 @@ class Controller:
             self._clear_context()
             self._skip_word = False
             self._last_external_layout_at = self.clock() if had_partial_word else None
+            self._end_edit()
         self._emit_status()
 
     def on_resync(self, device_id: int, held) -> None:
@@ -908,11 +931,15 @@ class Controller:
             # нажатия поверх него нельзя — сбросим буфер после исправления.
             self._busy_reset = True
         self.buffer.resync(device_id, held)
+        self._end_edit()
+        self._clear_context()
 
     def on_device_gone(self, device_id: int) -> None:
         if self.busy:
             self._busy_reset = True
         self.buffer.device_gone(device_id)
+        self._end_edit()
+        self._clear_context()
 
     # --- авторежим --------------------------------------------------------------
 
@@ -953,6 +980,8 @@ class Controller:
 
     def _clear_context(self) -> None:
         """Сбросить контекст и обесценить все ожидающие колбэки done."""
+        if self._last_fix and self._last_fix.manual_punctuation:
+            self._last_fix = None
         self.context.clear()
         self._pending_learning = None
         if self.buffer.is_empty():
@@ -1072,6 +1101,7 @@ class Controller:
                          and protection is not None and old_field is not None
                          and snap.field is not None and old_field != snap.field)
         if changed_field:
+            self._end_edit()
             self._skip_word = self._lost_input
         else:
             self._skip_word |= bool(self.buffer.current_word()) or self._lost_input
@@ -1210,11 +1240,17 @@ class Controller:
             log.warning("снимок фокуса недоступен (%s)", type(exc).__name__)
             return "фокус недоступен"
 
+    def _end_edit(self) -> None:
+        self._editing_fragment = False
+        self._last_edit_at = None
+
     def _edit_guard_active(self) -> bool:
         """Только что правили текст руками — не лезем с автозаменой."""
         window = self.config.general.edit_guard_sec
         if window <= 0:
             return False
+        if self._editing_fragment:
+            return True
         now = self.clock()
         for stamp in (self._last_edit_at, self._last_external_layout_at):
             if stamp is not None and now - stamp < window:
@@ -1338,6 +1374,7 @@ class Controller:
         decision = self.detector.decide(
             keys, current, other, self._context_tuple(),
             short_words=self.config.general.short_words_fix,
+            punct_fix=self.config.general.punct_fix,
             two_capitals=self.config.general.two_capitals_fix and not self.buffer.caps,
             typo_fix=self.config.general.typo_fix and not self._secret_focus())
         log.debug("решение: %s (%s)", decision.action, decision.reason)
@@ -1460,6 +1497,8 @@ class Controller:
                 if not ok:
                     return
                 self._last_fix = None
+                if last.manual_punctuation:
+                    return
                 self.stats["undo"] += 1
                 letters = "".join(c for c in original if c.isalpha() or c in "-'").lower()
                 if letters and not secret and not last.secret:
@@ -1504,11 +1543,18 @@ class Controller:
         learning_scope = self._learning_scope()
         learning_source = self.keymap.decode(word, current)
         learning_end = len(self.buffer.phrase())
+        punctuated = None
+        if (done is None and self.config.general.punct_fix
+                and self.detector.lang_of_group(current) == "en"
+                and self.detector.lang_of_group(other) == "ru"):
+            punctuated = self.detector.punctuated_word(learning_source, text)
+            if punctuated:
+                text = punctuated
 
         def finish(ok: bool, secret: bool) -> None:
             if done is not None:
                 done(ok, secret)
-            elif ok and not secret and learning_scope is not None:
+            elif ok and not punctuated and not secret and learning_scope is not None:
                 def learn():
                     self._learn_manual(learning_source, text, other, learning_scope, learning_end)
 
@@ -1524,7 +1570,8 @@ class Controller:
                     word_text=text, tail=tail)
 
         self._schedule_fix(word, tail, other, text + " " * tail, manual=True,
-                           reason="manual", group_before=current, done=finish,
+                           reason="manual-punct" if punctuated else "manual",
+                           group_before=current, done=finish,
                            secret=secret or bool(done and last and last.secret))
         return True
 
@@ -1626,7 +1673,8 @@ class Controller:
     def _undo_span(self, last: LastFix | None) -> list[KeyPress] | None:
         """Клавиши последнего автоисправления в хвосте буфера — если его ещё
         можно откатить (окно не истекло, после него ничего не набрано)."""
-        if last is None or self.clock() - last.time > self.config.general.undo_window_sec:
+        if last is None or (not last.manual_punctuation and
+                            self.clock() - last.time > self.config.general.undo_window_sec):
             return None
         phrase = self.buffer.phrase()
         end = len(phrase)
@@ -1664,16 +1712,19 @@ class Controller:
                 (g for g in groups if self.detector.lang_of_group(g) == target), None)
             result = mixed_layout(self.keymap, text, groups, self.detector.models, group)
             return (result, group) if result is not None else None
-        transforms = {"case": cycle_case, "translit": transliterate, "numbers": number_words}
+        if action == "case":
+            mode = self.config.gesture.case_mode if target is None else target
+            result = cycle_case(text, mode)
+            if result is None or keys_for_typing(
+                    text, groups[0], self.keymap, self.buffer.caps) is None:
+                return None
+            return result, groups[0]
+        transforms = {"translit": transliterate, "numbers": number_words}
         if action not in transforms:
             return None
         new_text = transforms[action](text)
         if new_text is None:
             return None
-        if action == "case":
-            if keys_for_typing(text, groups[0], self.keymap, self.buffer.caps) is None:
-                return None
-            return new_text, groups[0]
         target = self._group_for_text(new_text, groups)
         return (new_text, target) if target is not None else None
 
@@ -2580,7 +2631,11 @@ class Controller:
             self._clear_context()
         if manual:
             self.stats["manual"] += 1
-            if reason != "undo":
+            if reason == "manual-punct" and not lost:
+                # «привет,» могло получиться из ghbdtn, или ghbdtn? — сохраняем точные клавиши.
+                self._last_fix = LastFix(list(keys), word_keys, group_before, self.clock(),
+                                         end=fixed_end, secret=secret, manual_punctuation=True)
+            elif reason != "undo":
                 self._last_fix = None
         else:
             self.stats["corrections"] += 1

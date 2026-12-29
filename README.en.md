@@ -644,7 +644,12 @@ known limitations: [LibreOffice and selection](https://github.com/Wetoshkin/WayS
 
 ## Selection actions and the pause key
 
-`wayswitch change-case` cycles a confirmed selection through lower case, upper
+In the sources after 1.2.13, `wayswitch change-case --mode sentence` uppercases
+the first letter of a selection and lowercases the rest. Use `--mode invert`
+to swap the case of each letter. The override applies once. Without it the
+command and its shortcut use `case_mode` in the `[gesture]` section.
+
+By default, `wayswitch change-case` cycles a confirmed selection through lower case, upper
 case and word capitals. It uses default Unicode casing, preserves combining
 marks and treats an apostrophe between letters as part of the word. Case changes
 can change length (`ß` → `SS`) and are not reversible after three steps.
@@ -674,8 +679,9 @@ Invalid old values produce a configuration error and are not silently changed.
 evdev observes keys passively: the original event still goes to the desktop/app.
 External Pause/ScrollLock shortcuts cannot be detected; Ctrl+P is a GUI shortcut.
 
-WaySwitch 1.2.13 writes schema 5. The first save of a schema 4 configuration
-keeps the original in `config.toml.before-schema-5`. Existing backups are
+WaySwitch 1.2.13 writes schema 5. Sources after 1.2.13 write schema 6.
+The first save of a schema 5 configuration keeps the original in
+`config.toml.before-schema-6`. Existing backups are
 preserved. Before downgrading, check that the backup uses a schema the
 older version can read.
 

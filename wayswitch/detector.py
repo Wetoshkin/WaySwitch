@@ -45,7 +45,13 @@ TECH_MARKERS = ("://", "@", "--", ".com", ".ru", ".org", ".net", ".io", ".dev")
 # набранное в US, выглядит как «ghbdtn/»; Ё — Shift+grave, и «Ёлка» — «~krf».
 # Хвостовой «/» и ведущий «~» — не путь, а пунктуация/буква другой раскладки.
 PATH_MARKERS = ("/", "\\", "~")
-TECH_WORDS = {"http", "https", "ftp", "www", "ssh", "git", "sudo", "apt", "dnf"}
+TECH_WORDS = {
+    "http", "https", "ftp", "www", "ssh", "git", "sudo", "apt", "dnf",
+    "worktree", "github", "gitlab", "rebase", "diff", "grep", "config", "reflog",
+}
+FILE_EXTENSIONS = frozenset(
+    "py js ts rs html css txt csv toml json yaml yml log pdf zip md cpp sh jpg docx git".split()
+)
 
 # Знаки, которые в чужой раскладке оказываются буквой: в русской запятая живёт
 # на клавише «б», точка — на «ю». «пирогб» → «пирог,», «улю» → «ул.».
@@ -487,6 +493,19 @@ class Detector:
         b = self.decode(keys, other_group)
         return b if b.lower() in URL_SCHEMES else None
 
+    def punctuated_word(self, source: str, target: str) -> str | None:
+        """Для US → RU предпочитаем целое слово, затем основу с буквальным знаком."""
+        if not source.endswith((",", ".")) or not target.endswith(("б", "ю")):
+            return None
+        model = self.models.get("ru")
+        if model is None or model.is_word(target):
+            return None
+        marks = "..." if source.endswith("...") else source[-1]
+        stem = target[:-len(marks)]
+        if len(stem) >= 3 and model.is_word(stem):
+            return stem + marks
+        return None
+
     def punct_fix(self, keys, current_group: int, other_group: int) -> str | None:
         """Знак препинания набран буквой из другой раскладки.
 
@@ -682,7 +701,7 @@ class Detector:
     def decide(self, keys, current_group: int, other_group: int,
                context: tuple[str | None, str | None] = (None, None), *,
                two_capitals: bool = False, short_words: bool = False,
-               typo_fix: bool = False) -> Decision:
+               typo_fix: bool = False, punct_fix: bool = True) -> Decision:
         a = self.hypothesis(keys, current_group)
         b = self.hypothesis(keys, other_group)
         sens = self.sensitivity
@@ -767,6 +786,11 @@ class Detector:
                 and not self.is_excluded(b.core)):
             return fix("dict-colloquial", 0.8)
         short = len(b.core) < sens.min_length
+        if b.valid and b.lang == "en" and not short and b.core.lower() in TECH_WORDS:
+            if self.is_excluded(b.core):
+                return keep("exception")
+            if not b.in_dict:
+                return fix("dict-tech", 1.0)
         if b.valid and b.in_dict and not short:
             return fix("dict-b", 1.0)
 
@@ -790,6 +814,19 @@ class Detector:
                     return Decision("fix", fixed + a.tail, 0.75, "typo",
                                     a, b, same_layout=True)
             return keep(reason, conf)
+
+        # Точка может означать «ю» в словарном слове (k.lb → люди).
+        if a.lang == "en" and "." in a.core:
+            stem, _, ext = a.core.lower().rpartition(".")
+            if stem and ext in FILE_EXTENSIONS:
+                return keep("filename")
+
+        if punct_fix and a.lang == "en" and b.lang == "ru":
+            punctuated = self.punctuated_word(a.text, b.text)
+            if punctuated:
+                if self.is_excluded(punctuated.rstrip(",.")):
+                    return keep("exception")
+                return Decision("fix", punctuated, 1.0, "dict-punctuation", a, b)
 
         # 6–7. N-граммы.
         if not b.valid:

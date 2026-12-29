@@ -169,7 +169,7 @@ def status_view(status: dict | None) -> StatusView:
 # Клавиши действий над выделенным: (поле конфига, заголовок, подпись,
 # подсказка в диалоге выбора клавиши). Значения — английские msgid.
 SELECTION_KEY_ROWS = (
-    ("case_key", "Change case", "lower → UPPER → Word Capitals for selected text",
+    ("case_key", "Change case", "Use the selected case mode",
      "Press a key to change the case of selected text"),
     ("mixed_key", "Target layout", "Convert selected words to the chosen layout",
      "Press a key to convert selected words"),
