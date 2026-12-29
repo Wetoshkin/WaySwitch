@@ -9,6 +9,7 @@ from pathlib import Path
 from wayswitch import keycodes as kc
 from wayswitch.a11y import AtspiProbe
 from wayswitch.backends.gnome_shell import GnomeShellBackend, ShellTypist
+from wayswitch.backends.kde_plasma import KdePlasmaBackend
 from wayswitch.config import Config
 from wayswitch.controller import Controller
 from wayswitch.detector import Detector, LanguageModel
@@ -46,7 +47,9 @@ def field(channel, toolkit):
                         marker = clipboard.get_content()
                         assert marker is not None
                     data = channel.recv()
-                    if data:
+                    if data == "neighbor":
+                        other.grab_focus()
+                    elif data:
                         text, select, password = data
                         entry = secret if password else normal
                         entry.grab_focus()
@@ -85,8 +88,11 @@ def field(channel, toolkit):
                     clipboard.setText("marker")
                     initialized = True
                 data = channel.recv()
-                if data:
+                if data == "neighbor":
+                    other.setFocus()
+                elif data:
                     text, select, password = data
+                    entry.setFocus()
                     entry.setEchoMode(QLineEdit.Password if password else QLineEdit.Normal)
                     entry.setText(text)
                     if select:
@@ -104,23 +110,56 @@ def field(channel, toolkit):
         app.exec()
 
 
+class VirtualKeyboard:
+    def __init__(self, bus, owner):
+        import ctypes
+
+        from gi.repository import GLib
+
+        self.bus = bus
+        self.addr = (owner, "/org/kde/KWin/EIS/RemoteDesktop", "org.kde.KWin.EIS.RemoteDesktop")
+        reply, fds = bus.call_with_unix_fd_list_sync(
+            *self.addr, "connectToEIS", GLib.Variant("(i)", (1,)), None, 0, 3000, None, None)
+        handle, self.cookie = reply.unpack()
+        self.lib = ctypes.CDLL(str(Path.home() / "keyboard.so"))
+        self.lib.send_key.restype = self.lib.stop.restype = None
+        assert self.lib.start(fds.get(handle)) == 1
+
+    def key(self, code, value):
+        self.lib.send_key(code, value)
+
+    def syn(self):
+        pass
+
+    def close(self):
+        from gi.repository import GLib
+
+        self.lib.stop()
+        self.bus.call_sync(*self.addr, "disconnect", GLib.Variant("(i)", (self.cookie,)),
+                           None, 0, 1000, None)
+
+
 def check(toolkit, shell_pid):
     from gi.repository import Gio, GLib
 
-    backend = GnomeShellBackend()
+    kde = os.environ.get("XDG_CURRENT_DESKTOP") == "KDE"
+    backend = KdePlasmaBackend() if kde else GnomeShellBackend()
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 
     def dbus(method, args):
         return bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus",
                              "org.freedesktop.DBus", method, args, None, 0, 1000, None).unpack()
 
-    owner = backend._proxy.get_name_owner()
+    owner = (dbus("GetNameOwner", GLib.Variant("(s)", ("org.kde.KWin",)))[0]
+             if kde else backend._proxy.get_name_owner())
     pid, = dbus("GetConnectionUnixProcessID", GLib.Variant("(s)", (owner,)))
-    if (pid != shell_pid or b"--headless" not in Path(f"/proc/{pid}/cmdline").read_bytes()
+    flag = b"--virtual" if kde else b"--headless"
+    if (pid != shell_pid or flag not in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
             or os.environ.get("WAYLAND_DISPLAY") != "ws-test" or not __debug__):
         raise RuntimeError("An isolated headless test session is required")
     name = "io.github.Wetoshkin.WaySwitch"
     assert dbus("RequestName", GLib.Variant("(su)", (name, 4))) == (1,)
+    typist = VirtualKeyboard(bus, owner) if kde else ShellTypist(backend)
     km = XkbKeymap.from_names(backend.layouts(), backend.xkb_options())
     detector = Detector(km, {lang: LanguageModel.load(lang) for lang in ("en", "ru")})
     ctx = multiprocessing.get_context("spawn")
@@ -146,6 +185,10 @@ def check(toolkit, shell_pid):
         return active, text, caret, selection
 
     def focus():
+        if kde:
+            assert dbus("GetNameOwner", GLib.Variant("(s)", ("org.kde.KWin",))) == (owner,)
+            assert state()[0], "focus left test window"
+            return
         assert backend._proxy.get_name_owner() == owner
         info = backend._proxy.call_sync("GetFocusedContext", None, 0, 1000, None).unpack()
         assert info[-1] == window.pid and not info[1], "focus left test window"
@@ -175,7 +218,7 @@ def check(toolkit, shell_pid):
         cfg.general.auto_correct = auto
         cfg.general.skip_password_fields = True
         cfg.gesture.manual = "pause_key"
-        return Controller(cfg, km, detector, backend, ShellTypist(backend), probe=probe,
+        return Controller(cfg, km, detector, backend, typist, probe=probe,
                           schedule=pending.append, pump=lambda: pause(.005))
 
     def tap(ctrl, code):
@@ -239,6 +282,25 @@ def check(toolkit, shell_pid):
         expect("ghbdtn", 0, True)
         print("PASS", toolkit, "selection, password, clipboard and neighbor", flush=True)
         ctrl = setup("ghbdtn, ")
+        original = probe.snapshot().field
+        assert original is not None
+        feed(ctrl, "ghbdtn,")
+        ctrl.on_key(kc.KEY_SPACE, 1, 1)
+        ctrl.on_key(kc.KEY_SPACE, 0, 1)
+        assert pending
+        state("neighbor")
+        probe.refresh()
+        for _ in range(30):
+            if probe.snapshot().field not in (None, original):
+                break
+            pause(.05)
+        assert probe.snapshot().field not in (None, original)
+        while pending:
+            pending.pop(0)()
+        pause(.2)
+        expect("ghbdtn, ", 0)
+        print("PASS", toolkit, "focus change", flush=True)
+        ctrl = setup("ghbdtn, ")
         feed(ctrl, "ghbdtn,")
         ctrl.on_key(kc.KEY_SPACE, 1, 1)
         ctrl.on_key(kc.KEY_SPACE, 0, 1)
@@ -256,6 +318,8 @@ def check(toolkit, shell_pid):
         probe.close(wait=True)
         window.terminate()
         window.join(3)
+        if kde:
+            typist.close()
 
 
 if __name__ == "__main__":

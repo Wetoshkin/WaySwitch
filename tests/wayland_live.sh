@@ -3,7 +3,11 @@
 set -euo pipefail
 umask 077
 root=$(cd "$(dirname "$0")/.." && pwd)
-case "${1:-gtk}" in gtk|qt) ;; *) echo "usage: bash tests/wayland_live.sh [gtk|qt]"; exit 2;; esac
+case "${1:-gtk}" in
+    gtk|qt) desktop=GNOME ;;
+    kwin-gtk|kwin-qt) desktop=KDE ;;
+    *) echo "usage: bash tests/wayland_live.sh [gtk|qt|kwin-gtk|kwin-qt]"; exit 2 ;;
+esac
 home=$(mktemp -d "${TMPDIR:-/tmp}/wayswitch-live.XXXXXXXX")
 trap 'for i in {1..30}; do ! mountpoint -q "$home/run/doc" && break; sleep .1; done
       rm -rf --one-file-system -- "$home"' EXIT
@@ -13,10 +17,18 @@ cd "$home"
 timeout -k 5 90 env -i HOME="$home" XDG_RUNTIME_DIR="$home/run" XDG_CONFIG_HOME="$home/config" \
     XDG_DATA_HOME="$home/share" XDG_STATE_HOME="$home/state" XDG_CACHE_HOME="$home/cache" \
     TMPDIR="$home/tmp" PATH=/usr/bin:/bin USER="$(id -un)" LOGNAME="$(id -un)" LANG=C.UTF-8 \
-    SHELL=/bin/bash XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME GSETTINGS_BACKEND=keyfile \
+    SHELL=/bin/bash XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP="$desktop" GSETTINGS_BACKEND=keyfile \
     GDK_BACKEND=wayland GTK_A11Y=atspi GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 \
     QT_QPA_PLATFORM=wayland QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 PYTHONPATH="$root" \
-    PYTHONDONTWRITEBYTECODE=1 dbus-run-session -- bash -seu -- "$1" <<'SESSION'
+    PYTHONDONTWRITEBYTECODE=1 dbus-run-session -- bash -seu -- "${1:-gtk}" <<'SESSION'
+if [[ $XDG_CURRENT_DESKTOP == KDE ]]; then
+    cc -Wall -Werror -fPIC -shared "$PYTHONPATH/tests/wayland_keyboard.c" \
+        $(pkg-config --libs --cflags libei-1.0) -o keyboard.so
+    printf '[Layout]\nUse=true\nLayoutList=us,ru\nVariantList=,\n' > config/kxkbrc
+    name=org.kde.KWin
+    kwin_wayland --virtual --width 1280 --height 800 --socket ws-test --no-kactivities >shell.log 2>&1 &
+else
+name=io.github.Wetoshkin.WaySwitch.Shell
 # Закрываем стартовый обзор внутри тестовой оболочки.
 mkdir share/gnome-shell/extensions/field-test@local
 cat >share/gnome-shell/extensions/field-test@local/metadata.json <<'EOF'
@@ -43,11 +55,12 @@ gsettings set org.gnome.shell welcome-dialog-last-shown-version '99.0'
 gsettings set org.gnome.desktop.interface enable-animations false
 gsettings set org.gnome.desktop.interface toolkit-accessibility true
 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800 --wayland-display ws-test >shell.log 2>&1 &
+fi
 shell=$!
 trap 'kill "$shell" 2>/dev/null || true; wait "$shell" || true' EXIT
-gdbus wait --session -t 20 io.github.Wetoshkin.WaySwitch.Shell || { tail -20 shell.log; exit 1; }
+gdbus wait --session -t 20 "$name" || { tail -20 shell.log; exit 1; }
 export WAYLAND_DISPLAY=ws-test
 dbus-update-activation-environment WAYLAND_DISPLAY
 sleep 2
-python3 "$PYTHONPATH/tests/wayland_live.py" "$1" "$shell"
+python3 "$PYTHONPATH/tests/wayland_live.py" "${1#kwin-}" "$shell"
 SESSION
