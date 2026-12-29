@@ -56,6 +56,13 @@ def test_technical_words_stay_english_and_convert_from_russian(detector, name):
     assert (result.action, result.target_text) == ("fix", name)
 
 
+@pytest.mark.parametrize("name", ["git", "grep", "diff", "config", "rebase", "github"])
+def test_technical_target_exceptions_take_priority(detector, name):
+    det = Detector(detector.keymap, detector.models, {name})
+    keys = keys_for_text(detector.keymap, name, US)
+    assert det.decide(keys, RU, US).action == "keep"
+
+
 def test_technical_terms_respect_exceptions_and_short_words(detector):
     det = Detector(detector.keymap, detector.models, {"worktree"})
     assert decide(det, "цщклекуу", RU).action == "keep"

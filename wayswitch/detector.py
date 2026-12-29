@@ -786,13 +786,13 @@ class Detector:
                 and not self.is_excluded(b.core)):
             return fix("dict-colloquial", 0.8)
         short = len(b.core) < sens.min_length
-        if b.valid and b.in_dict and not short:
-            return fix("dict-b", 1.0)
-
-        if b.lang == "en" and not short and b.core.lower() in TECH_WORDS:
+        if b.valid and b.lang == "en" and not short and b.core.lower() in TECH_WORDS:
             if self.is_excluded(b.core):
                 return keep("exception")
-            return fix("dict-tech", 1.0)
+            if not b.in_dict:
+                return fix("dict-tech", 1.0)
+        if b.valid and b.in_dict and not short:
+            return fix("dict-b", 1.0)
 
         # 8. Короткие слова — только частотные и только в контексте своего языка.
         if short:
