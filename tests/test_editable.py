@@ -16,6 +16,44 @@ def test_span_result_contract():
     assert failed.source_text is None and failed.target_text is None
     done = editable.SpanResult("done", True)
     assert done.committed is True and done.source_text is None and done.target_text is None
+    unsupported = editable.SpanResult(editable.UNSUPPORTED, False)
+    assert unsupported.status == "unsupported" and unsupported.committed is False
+
+
+class _FakeDbusError(Exception):
+    pass
+
+
+@pytest.mark.parametrize("remote,expected", [
+    ("org.freedesktop.DBus.Error.NotSupported", a11y.NOT_SUPPORTED),
+    ("org.freedesktop.DBus.Error.NoReply", None),
+    ("org.freedesktop.DBus.Error.Failed", None),
+    (None, None),
+])
+def test_dbus_insert_reports_not_supported_as_editing_unsupported(remote, expected):
+    tree = object.__new__(a11y._DbusTree)
+    tree._GLib = SimpleNamespace(
+        Variant=lambda signature, args: (signature, args),
+        VariantType=lambda signature: signature,
+        Error=_FakeDbusError,
+    )
+    tree._Gio = SimpleNamespace(
+        DBusCallFlags=SimpleNamespace(NONE=0),
+        DBusError=SimpleNamespace(get_remote_error=lambda _exc: remote),
+    )
+    tree._before_write = lambda: True
+
+    def call_sync(_bus, _path, iface, method, *_args):
+        if method == "GetApplication":
+            return SimpleNamespace(unpack=lambda: ((FIELD[0], "/app"),))
+        if method == "Get":
+            return SimpleNamespace(unpack=lambda: ("Rune",))
+        if method == "InsertText":
+            raise _FakeDbusError("nested org.freedesktop.DBus.Error.NotSupported")
+        raise AssertionError(method)
+
+    tree._conn = SimpleNamespace(call_sync=call_sync)
+    assert tree.insert_text(FIELD, 0, "x") is expected
 
 
 def test_non_libreoffice_has_no_native_attempt(monkeypatch):
@@ -1520,6 +1558,101 @@ def plain_native(kde_native):
     return native
 
 
+@pytest.fixture
+def qt_line(plain_native):
+    """QLineEdit reports each edit as a full reset and moves the caret to the end."""
+    n = plain_native
+    tree = n.tree
+    tree.field_role = 61
+    tree.toolkit_name = lambda node: "Qt"
+    tree.silent_events = True
+
+    def reset():
+        action, start, value = tree.writes[-1]
+        delta = len(value) if action == "insert" else start - value
+        tree.position = len(tree.text)
+        n.events.extend([("delete", 0, tree.position - delta), ("insert", 0, tree.position)])
+
+    def set_caret(node, offset):
+        tree.position = offset
+        return True
+
+    tree.set_caret = set_caret
+    tree.after_insert = tree.after_delete = reset
+    return n
+
+
+@pytest.mark.parametrize("source,target,suffix", [
+    ("ghbd", "прив", "/"), (SOURCE, TARGET, ""), ("руддщ", "hello", "/next"),
+    ("abc", "longer", "/"),
+])
+def test_qt_line_edit_confirms_both_resets_and_restores_caret(qt_line, source, target, suffix):
+    tree = qt_line.tree
+    tree.text = "/tmp/" + source + suffix
+    tree.position = 5 + len(source)
+    assert kde_replace(qt_line, source, target) == editable.SpanResult("done", True)
+    assert tree.text == "/tmp/" + target + suffix
+    assert tree.position == 5 + len(target)
+    assert tree.writes == [("insert", 5, target),
+                           ("delete", 5 + len(target), 5 + len(target) + len(source))]
+    assert all(start >= 5 and end <= 5 + len(source + target) for start, end in tree.reads)
+
+
+@pytest.mark.parametrize("change", ["toolkit", "multiline", "size", "offset", "extra",
+                                     "caret", "keypress", "focus", "content"])
+def test_unverified_qt_reset_never_deletes_source(qt_line, change):
+    n = qt_line
+    tree = n.tree
+    reset = tree.after_insert
+
+    def disrupt():
+        reset()
+        if change == "toolkit":
+            tree.toolkit_name = lambda node: "gtk"
+        elif change == "multiline":
+            state = tree.state
+            tree.state = lambda node: [state(node)[0] | (1 << a11y.MULTI_LINE)]
+        elif change == "size":
+            n.events[0] = ("delete", 0, 11)
+        elif change == "offset":
+            n.events[-1] = ("insert", 1, 19)
+        elif change == "extra":
+            n.events.append(("insert", 0, 1))
+        elif change == "caret":
+            tree.position -= 1
+        elif change == "keypress":
+            n.physical[0] += 1
+        elif change == "focus":
+            tree.focused = False
+        else:
+            tree.text = tree.text[:-1] + "!"
+
+    tree.after_insert = disrupt
+    assert kde_replace(n) == editable.SpanResult("failed", True)
+    assert tree.writes == [("insert", 5, TARGET)]
+
+
+def test_late_input_after_qt_insert_confirmation_preserves_original(qt_line):
+    tree = qt_line.tree
+
+    def toolkit(node):
+        qt_line.physical[0] += 1
+        return "Qt"
+
+    tree.toolkit_name = toolkit
+    assert kde_replace(qt_line) == editable.SpanResult("failed", True)
+    assert tree.writes == [("insert", 5, TARGET)]
+
+
+def test_qt_line_edit_requires_second_reset_before_moving_caret(qt_line):
+    tree = qt_line.tree
+    tree.text += "/"
+    tree.after_delete = lambda: None
+    tree.set_caret = lambda *_: pytest.fail("Missing confirmation for DeleteText")
+    assert kde_replace(qt_line) == editable.SpanResult("failed", True)
+    assert tree.text == "Test " + TARGET + "/"
+
+
 @pytest.mark.parametrize("entry", ["try_replace", "try_replace_kde"])
 def test_plain_field_native_replacement_preserves_append_before_first_insert(plain_native, entry):
     native = plain_native
@@ -1710,6 +1843,29 @@ def test_plain_field_without_editable_interface_keeps_original_transport(plain_n
     assert editable.try_replace_kde(native.focus, SOURCE, TARGET,
                                     native.commit, native.stopped) is None
     assert native.tree.reads == native.tree.writes == native.committed == []
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_plain_field_not_supported_insert_is_uncommitted_unsupported(plain_native, changed):
+    native = plain_native
+
+    def insert_not_supported(node, start, text):
+        assert node == FIELD
+        native.tree.writes.append(("insert", start, text))
+        if changed:
+            native.tree.text = "Test " + TARGET
+        return a11y.NOT_SUPPORTED
+
+    native.tree.insert_text = insert_not_supported
+    result = editable.try_replace_kde(native.focus, SOURCE, TARGET,
+                                      native.commit, native.stopped)
+    if changed:
+        assert result == editable.SpanResult("failed", True)
+        return
+    assert result == editable.SpanResult(editable.UNSUPPORTED, False)
+    assert native.tree.writes == [("insert", 5, TARGET)]
+    assert native.tree.text == "Test " + SOURCE
+    assert native.committed == [True]
 
 
 @pytest.fixture

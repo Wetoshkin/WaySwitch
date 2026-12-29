@@ -33,6 +33,7 @@ ACTIVE = 1
 DEFUNCT = 6
 EDITABLE = 7
 FOCUSED = 12
+MULTI_LINE = 17
 SHOWING = 25
 
 # Снимок старше этого возраста считается недостоверным: лучше не мешать
@@ -60,6 +61,10 @@ MENU_ROLES = frozenset({33, 34, 35, 41})
 TEXT = "org.a11y.atspi.Text"
 HYPERTEXT = "org.a11y.atspi.Hypertext"
 HYPERLINK = "org.a11y.atspi.Hyperlink"
+
+# Провайдер объявил EditableText, но отказался выполнять правку:
+# это не сбой после записи, а признак, что поле надо править клавишами.
+NOT_SUPPORTED = object()
 
 # Оболочки и оконные менеджеры: их узлы at-spi тоже бывают «в фокусе» (панель,
 # обзор), но печатает человек не в них. Иначе при любом окне на экране
@@ -804,7 +809,11 @@ class _DbusTree:
             return self._conn.call_sync(node[0], node[1], iface, method, arg,
                                         reply_type, Gio.DBusCallFlags.NONE, 400,
                                         None).unpack()
-        except GLib.Error:
+        except GLib.Error as exc:
+            if (iface == "org.a11y.atspi.EditableText" and method == "InsertText"
+                    and Gio.DBusError.get_remote_error(exc)
+                    == "org.freedesktop.DBus.Error.NotSupported"):
+                return (NOT_SUPPORTED,)
             return None
 
     def children(self, node):
@@ -873,14 +882,17 @@ class _DbusTree:
         got = self._call(node, TEXT, "GetText", self._GLib.Variant("(ii)", (start, end)), "(s)")
         return got[0] if got else None
 
+    def toolkit_name(self, node):
+        application = self._call(node, ACC, "GetApplication", None, "((so))")
+        if not application or application[0][0] != node[0]:
+            return None
+        return self._property(application[0], "org.a11y.atspi.Application", "ToolkitName")
+
     def insert_text(self, node, start, text):
         if (type(start) is not int or not 0 <= start <= 0x7FFFFFFF
                 or not isinstance(text, str) or not 0 < len(text) <= 512):
             return None
-        application = self._call(node, ACC, "GetApplication", None, "((so))")
-        if not application or application[0][0] != node[0]:
-            return None
-        toolkit = self._property(application[0], "org.a11y.atspi.Application", "ToolkitName")
+        toolkit = self.toolkit_name(node)
         if not isinstance(toolkit, str) or not toolkit:
             return None
         # Qt resizes a QString using this length; other bridges use AT-SPI's UTF-8 bytes.
