@@ -301,8 +301,14 @@ Omarchy 4.5. To protect them, use
 
 ### Optional KWin script for Plasma 6
 
-Enable WaySwitch in System Settings → KWin Scripts. The script sends the
-application class and process ID directly to the daemon on activation.
+Enable WaySwitch in System Settings → KWin Scripts. Recovering Chromium
+focus before the first Alt+Tab requires both the daemon and the script
+from the current source tree. Version 1.2.13 lacks this feature. If you
+installed a local copy of the script, update it too. Disable and re-enable
+the script in KWin settings after the update.
+
+On activation the script sends the application class and process ID
+directly to the daemon.
 It does not read titles or text. For 1.5 seconds the daemon checks that
 application first. While a normal Chromium or Google Chrome window is active,
 the script repeats the confirmation every 300 ms. If AT-SPI omits the active
