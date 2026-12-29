@@ -69,3 +69,15 @@ def test_number_words_from_selection():
     assert number_words("abc") is None
     assert number_words("１２") is None  # полноширинные цифры — не наше
     assert number_words("1" + "0" * 12) is None
+
+
+@pytest.mark.parametrize("text", [
+    "1 2", "12 34", "1234 567", "1  234", "- 123", "1'2", "1'234 567", "1 234 56",
+])
+def test_number_words_rejects_invalid_groups(text):
+    assert number_words(text) is None
+
+
+@pytest.mark.parametrize("sep", [" ", "\u00a0", "\u202f", "'"])
+def test_number_words_keeps_valid_groups_and_outer_spaces(sep):
+    assert number_words(f" −1{sep}000{sep}002 ") == " минус один миллион два "

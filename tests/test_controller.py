@@ -1454,6 +1454,37 @@ def test_first_auto_fix_after_idle_waits_for_fresh_focus(env):
     assert env["corrected"] == [("ghbdtn", "привет", False)]
 
 
+@pytest.mark.parametrize("first, caps, expected", [
+    (kc.KEY_LEFTSHIFT, False, "ha"), (kc.KEY_G, False, "gha"), (kc.KEY_G, True, "ghA"),
+])
+def test_second_focus_wait_after_alt_tab_preserves_key_order(env, first, caps, expected):
+    require_focus_guard(env)
+    ctrl = env["ctrl"]
+    env["backend"].name = "kde"
+    probe = idle_env(env)
+    probe.invalidate = probe.go_idle
+    batches = iter([1, 2])
+
+    def pump():
+        if next(batches) == 1:
+            ctrl.on_key(kc.KEY_TAB, 1, 1)
+            ctrl.on_key(kc.KEY_TAB, 0, 1)
+            ctrl.on_key(kc.KEY_LEFTALT, 0, 1)
+            for code in (first, kc.KEY_H):
+                ctrl.on_key(code, 1, 1)
+                ctrl.on_key(code, 0, 1)
+            ctrl.set_caps(caps)
+        else:
+            ctrl.on_key(kc.KEY_A, 1, 2)
+            ctrl.on_key(kc.KEY_A, 0, 2)
+
+    ctrl.pump = pump
+    ctrl.on_key(kc.KEY_LEFTALT, 1, 1)
+    assert env["km"].decode(ctrl.buffer.current_word(), US) == expected
+    assert not ctrl.buffer.held_physical()
+    assert not env["typist"].events
+
+
 def test_first_word_waits_for_focus_after_young_empty_editor_snapshot(env):
     require_focus_guard(env)
 

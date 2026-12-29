@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 
 
@@ -205,11 +206,12 @@ def number_to_words(n: int) -> str:
 def number_words(text: str) -> str | None:
     """Выделенное число («1 250», «-15») → прописью; не число — None."""
     raw = text.strip()
-    # Пробелы, неразрывные пробелы и апостроф — разделители разрядов.
-    digits = raw.replace(" ", "").replace(" ", "").replace(" ", "").replace("'", "")
-    negative = digits.startswith(("-", "−"))
-    if negative:
-        digits = digits[1:]
+    negative = raw.startswith(("-", "−"))
+    digits = raw[1:] if negative else raw
+    # Удаляем разделитель только между полными группами тысяч.
+    grouped = re.fullmatch(r"[0-9]{1,3}([ '\u00a0\u202f])[0-9]{3}(?:\1[0-9]{3})*", digits)
+    if grouped:
+        digits = digits.replace(grouped[1], "")
     if not digits.isdigit() or not digits.isascii():
         return None
     value = int(digits)

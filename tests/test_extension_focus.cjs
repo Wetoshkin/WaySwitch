@@ -111,15 +111,51 @@ context.Main.inputMethod = {
     delete_surrounding() { throw Error('Cached IME cursor must not be used'); },
     getSurroundingText() { throw Error('Surrounding text must not be read'); },
 };
-const invoke = (method, value) => {
+const invoke = (method, ...args) => {
     const result = {};
-    context.extension[method]([value], {
+    context.extension[method](args, {
         get_sender: () => ':test-daemon',
         return_value: value => { result.reply = value; },
         return_dbus_error: (name, message) => { result.error = [name, message]; },
     });
     return result;
 };
+// The main loop may deliver WaitLayout before the expired timer runs.
+let now = 1000000;
+let expire;
+context.GLib.get_monotonic_time = () => now;
+context.GLib.timeout_add = (_priority, _ms, callback) => { expire = callback; return 1; };
+context.GLib.Source = {remove() { expire = null; }};
+context.GLib.Variant = class {
+    constructor(_type, [value]) { this.value = value; }
+};
+context.global.display.focus_window = {};
+const src = {type: 'xkb', xkbId: 'ru', activate() {}};
+context.extension._ism = {
+    inputSources: [src], currentSource: src, keyboardManager: {currentLayout: {id: 'ru'}},
+};
+const wait = id => invoke('WaitLayoutAsync', id).reply.value;
+assert.equal(invoke('BeginLayoutAsync', 0, 1).reply, null);
+now += 1499999;
+assert.equal(wait(1), true);
+assert.equal(wait(1), false);
+assert.equal(invoke('BeginLayoutAsync', 0, 2).reply, null);
+now += 1500000;
+assert.equal(wait(2), false);
+assert.equal(expire, null);
+assert.equal(invoke('BeginLayoutAsync', 0, 3).reply, null);
+now += 1600000;
+expire();
+assert.equal(wait(3), false);
+assert.equal(invoke('BeginLayoutAsync', 0, 4).reply, null);
+assert.equal(invoke('BeginLayoutAsync', 0, 5).reply, null);
+assert.equal(invoke('CancelLayoutAsync', 4).reply, null);
+assert.equal(wait(4), false);
+assert.equal(wait(5), true);
+assert.equal(invoke('BeginLayoutAsync', 0, 6).reply, null);
+context.global.display.focus_window = {};
+assert.equal(wait(6), false);
+
 assert.equal(invoke('TypeTextAsync', 'привет').reply, null);
 assert.deepEqual(inputEvents, []);
 assert.deepEqual(keyEvents, Array.from('привет', ch => ch.codePointAt(0)));
