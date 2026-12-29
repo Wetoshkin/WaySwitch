@@ -46,6 +46,9 @@ TECH_MARKERS = ("://", "@", "--", ".com", ".ru", ".org", ".net", ".io", ".dev")
 # Хвостовой «/» и ведущий «~» — не путь, а пунктуация/буква другой раскладки.
 PATH_MARKERS = ("/", "\\", "~")
 TECH_WORDS = {"http", "https", "ftp", "www", "ssh", "git", "sudo", "apt", "dnf"}
+FILE_EXTENSIONS = frozenset(
+    "py js ts rs html css txt csv toml json yaml yml log pdf zip md cpp sh jpg docx git".split()
+)
 
 # Знаки, которые в чужой раскладке оказываются буквой: в русской запятая живёт
 # на клавише «б», точка — на «ю». «пирогб» → «пирог,», «улю» → «ул.».
@@ -790,6 +793,12 @@ class Detector:
                     return Decision("fix", fixed + a.tail, 0.75, "typo",
                                     a, b, same_layout=True)
             return keep(reason, conf)
+
+        # Точка может означать «ю» в словарном слове (k.lb → люди).
+        if a.lang == "en" and "." in a.core:
+            stem, _, ext = a.core.lower().rpartition(".")
+            if stem and ext in FILE_EXTENSIONS:
+                return keep("filename")
 
         # 6–7. N-граммы.
         if not b.valid:
