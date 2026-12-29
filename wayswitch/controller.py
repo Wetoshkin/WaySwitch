@@ -250,6 +250,7 @@ class Controller:
         # Время последней правки текста руками и последней ручной смены
         # раскладки: в это окно автоисправление не вмешивается.
         self._last_edit_at: float | None = None
+        self._editing_fragment = False
         self._last_key_press = 0.0
         self._last_external_layout_at: float | None = None
         self._layout_shortcut_partial_at: float | None = None
@@ -754,6 +755,13 @@ class Controller:
             self._buffer_private = False
         if value == 1 and code not in kc.MODIFIER_KEYS and not self.buffer.command_held():
             self._layout_shortcut_partial_at = None
+        if value == 1 and code in kc.EDIT_KEYS:
+            if code in (kc.KEY_LEFT, kc.KEY_RIGHT, kc.KEY_DELETE):
+                self._editing_fragment |= bool(self.buffer.current_word())
+            elif code == kc.KEY_BACKSPACE:
+                self._editing_fragment |= self.buffer.is_empty()
+        elif value == 1 and (code in kc.RESET_KEYS or code in kc.META_KEYS):
+            self._end_edit()
         event = self.buffer.feed(code, value, device_id, now)
         if event is not None and event.reset_before:
             self._buffer_private = False
@@ -779,6 +787,11 @@ class Controller:
                 self.buffer.reset()
                 self._clear_context()
             return
+        if value == 1 and code == kc.KEY_SPACE and self._editing_fragment:
+            self._end_edit()
+            if self.config.general.edit_guard_sec > 0:
+                self.context.append(None)
+                return
         if event is None:
             return
         if event.kind == "reset":
@@ -840,6 +853,7 @@ class Controller:
             self.manual_phrase(from_gesture=True)
 
     def on_click(self) -> None:
+        self._end_edit()
         self._alt_tab = self._after_switch = False
         self._focus_boundary_at = self.clock()
         self._layout_shortcut_partial_at = None
@@ -1068,6 +1082,7 @@ class Controller:
                          and protection is not None and old_field is not None
                          and snap.field is not None and old_field != snap.field)
         if changed_field:
+            self._end_edit()
             self._skip_word = self._lost_input
         else:
             self._skip_word |= bool(self.buffer.current_word()) or self._lost_input
@@ -1206,11 +1221,17 @@ class Controller:
             log.warning("снимок фокуса недоступен (%s)", type(exc).__name__)
             return "фокус недоступен"
 
+    def _end_edit(self) -> None:
+        self._editing_fragment = False
+        self._last_edit_at = None
+
     def _edit_guard_active(self) -> bool:
         """Только что правили текст руками — не лезем с автозаменой."""
         window = self.config.general.edit_guard_sec
         if window <= 0:
             return False
+        if self._editing_fragment:
+            return True
         now = self.clock()
         for stamp in (self._last_edit_at, self._last_external_layout_at):
             if stamp is not None and now - stamp < window:

@@ -2617,3 +2617,46 @@ def test_disabled_punctuation_does_not_guess_a_comma(env):
     env["ctrl"].config.general.punct_fix = False
     type_text(env, "ghbdtn, ")
     assert not typed_text(env).endswith("привет, ")
+
+
+@pytest.mark.parametrize("delay", [0.0, 1.1, 3.0])
+@pytest.mark.parametrize("code", [kc.KEY_LEFT, kc.KEY_BACKSPACE])
+def test_edit_fragment_ends_at_space_not_at_timer(env, code, delay):
+    if code == kc.KEY_LEFT:
+        type_text(env, "abc")
+    tap(env, code)
+    env["clock"].now += delay
+    type_text(env, "ghbdtn ")
+    assert not env["corrected"]
+    type_text(env, "ghbdtn ")
+    assert env["corrected"] == [("ghbdtn", "привет", False)]
+
+
+def test_manual_can_still_fix_edited_fragment(env):
+    type_text(env, "abc")
+    tap(env, kc.KEY_LEFT)
+    env["clock"].now += 3.0
+    type_text(env, "ghbdtn")
+    assert env["ctrl"].manual_word()
+    assert typed_text(env) == "\b" * 6 + "привет"
+
+
+@pytest.mark.parametrize("action", ["click", "tab", "enter"])
+def test_fragment_guard_does_not_cross_input_boundaries(env, action):
+    type_text(env, "foo")
+    tap(env, kc.KEY_LEFT)
+    if action == "click":
+        env["ctrl"].on_click()
+    else:
+        tap(env, kc.KEY_TAB if action == "tab" else kc.KEY_ENTER)
+    type_text(env, "ghbdtn ")
+    assert env["corrected"] == [("ghbdtn", "привет", False)]
+
+
+def test_edited_fragment_has_no_early_url_rewrite(env):
+    type_text(env, "foo")
+    tap(env, kc.KEY_LEFT)
+    env["clock"].now += 1.1
+    env["backend"].current_index = RU
+    type_text(env, "цццю")
+    assert not env["corrected"]
