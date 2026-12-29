@@ -2067,6 +2067,9 @@ class Controller:
         печатью сверяем, что буфер по-прежнему заканчивается теми же клавишами,
         и что другой фикс не исполняется прямо сейчас — иначе отказываемся.
         """
+        # В KDE следующая буква между вставкой и удалением оставляет дубль в Qt и GTK.
+        early = self.backend.name == "kde" and reason in {"early", "url-early"}
+        capture_press = self._last_key_press
         snapshot = list(keys)
         capture_phrase = self.buffer.phrase()
         capture_epoch, capture_edit = self._context_epoch, self._last_edit_at
@@ -2094,7 +2097,7 @@ class Controller:
                    and not (manual or whole_phrase or span or caps_off)
                    and (not secret or firefox_field or browser_field)
                    and tail > 0)
-        quiet_interval = 0.060
+        quiet_interval = 0.22 if self.backend.name == "kde" else 0.060
         wait_until = (self.clock() + 0.45 if ordered and self.schedule_later is not None
                       and (self._deferred_word is None
                            or self._deferred_word[0] != capture_epoch) else None)
@@ -2105,6 +2108,10 @@ class Controller:
             ok = False
             outcome: dict = {}
             try:
+                if early and (self._last_key_press != capture_press
+                              or self._context_epoch != capture_epoch
+                              or self.buffer.phrase() != capture_phrase):
+                    return
                 waiting = self._deferred_word
                 if (not manual and waiting is not None
                         and waiting[0] == self._context_epoch and waiting[1] is not run):
@@ -2205,6 +2212,8 @@ class Controller:
 
         if wait_until is not None and self.schedule_later is not None:
             self._deferred_word = (capture_epoch, run)
+            self.schedule_later(quiet_interval, run)
+        elif early and self.schedule_later is not None:
             self.schedule_later(quiet_interval, run)
         else:
             self.schedule(run)

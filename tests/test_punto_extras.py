@@ -553,3 +553,24 @@ def test_caps_during_focus_wait_preserves_key_order(real, state):
     ctrl._replay_focus_queue()
     press(ctrl, kc.KEY_SPACE)
     assert corrected == [("пРИВЕТ", "Привет", False)]
+
+
+@pytest.mark.parametrize("suffix", ["", "tn ", "tn"])
+def test_kde_early_waits_for_quiet_word(real, suffix):
+    ctrl, backend, _, corrected = make(real, US, native=True)
+    backend.name = "kde"
+    pending = []
+    ctrl.schedule_later = lambda delay, callback: pending.append(callback)
+    for key in keys_for_text(real[0], "ghbd", US):
+        press(ctrl, key.code)
+    assert pending and not corrected
+    for key in keys_for_text(real[0], suffix, US):
+        press(ctrl, key.code)
+    for callback in pending:
+        callback()
+    if suffix:
+        assert all(original != "ghbd" for original, _, _ in corrected)
+        if suffix.endswith(" "):
+            assert corrected == [("ghbdtn", "привет", False)]
+    else:
+        assert corrected == [("ghbd", "прив", False)]
