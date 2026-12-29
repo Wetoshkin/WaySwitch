@@ -800,6 +800,58 @@ def test_kde_firefox_rechecks_text_after_switch_before_first_backspace(
         worker.close(timeout=1)
 
 
+def test_worker_plain_field_not_supported_insert_is_not_uncertain():
+    events = []
+    tree = WorkerTree(events)
+    tree.nodes[FIELD].update(role=79, app_name="opencode")
+    focus = make_focus(app="opencode", app_ids=())._replace(window="OpenCode")
+    written = []
+
+    def insert_not_supported(node, start, value):
+        written.append((node, start, value))
+        return a11y.NOT_SUPPORTED
+
+    tree.insert_text = insert_not_supported
+    physical = [0]
+
+    class Stopped:
+        def __call__(self):
+            return False
+
+        def focus_snapshot(self):
+            return focus._replace(taken_at=time.monotonic())
+
+        def append_count(self):
+            return physical[0]
+
+        def prepare(self, **_kwargs):
+            return True
+
+        def use_fast_switch(self):
+            pass
+
+        def reserve_anchor(self):
+            return True
+
+    @contextmanager
+    def changes(_conn, _field):
+        yield events
+
+    worker = AtspiWorker(
+        connection_factory=_fake_conn, tree_factory=lambda _conn: tree,
+        changes_factory=changes, context_provider=lambda: a11y.ShellContext(),
+        main_invoke=lambda fn: fn(),
+    )
+    try:
+        result = worker.replace_span(focus, "ghbdtn", "привет", lambda: True, Stopped())
+        assert result == editable.SpanResult(editable.UNSUPPORTED, False)
+        assert written == [(FIELD, 5, "привет")]
+        assert tree.text == "Test ghbdtn"
+        assert worker.uncertain_active is False
+    finally:
+        worker.close(timeout=1.0)
+
+
 @pytest.mark.parametrize("app_ids", [(), ("ordinary-editor",)])
 @pytest.mark.parametrize("cancel", [False, True])
 def test_worker_plain_field_preserves_append_or_cancels_in_owner_thread(app_ids, cancel):

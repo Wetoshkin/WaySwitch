@@ -62,6 +62,10 @@ TEXT = "org.a11y.atspi.Text"
 HYPERTEXT = "org.a11y.atspi.Hypertext"
 HYPERLINK = "org.a11y.atspi.Hyperlink"
 
+# Провайдер объявил EditableText, но отказался выполнять правку:
+# это не сбой после записи, а признак, что поле надо править клавишами.
+NOT_SUPPORTED = object()
+
 # Оболочки и оконные менеджеры: их узлы at-spi тоже бывают «в фокусе» (панель,
 # обзор), но печатает человек не в них. Иначе при любом окне на экране
 # активной программой оказывалась бы «gnome-shell».
@@ -779,7 +783,11 @@ class _DbusTree:
             return self._conn.call_sync(node[0], node[1], iface, method, arg,
                                         reply_type, Gio.DBusCallFlags.NONE, 400,
                                         None).unpack()
-        except GLib.Error:
+        except GLib.Error as exc:
+            if (iface == "org.a11y.atspi.EditableText" and method == "InsertText"
+                    and Gio.DBusError.get_remote_error(exc)
+                    == "org.freedesktop.DBus.Error.NotSupported"):
+                return (NOT_SUPPORTED,)
             return None
 
     def children(self, node):

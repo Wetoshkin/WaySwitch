@@ -12,8 +12,9 @@ from wayswitch import a11y
 EDITABLE = "org.a11y.atspi.EditableText"
 MAX_SPAN = 512
 KDE_APPS = frozenset({"soffice", "libreoffice", "soffice.bin"})
-DONE, ABORTED, FAILED, UNCERTAIN = "done", "aborted", "failed", "uncertain"
-_OK, _ABORT, _UNSUPPORTED = "ok", "abort", "unsupported"
+DONE, ABORTED, FAILED, UNCERTAIN, UNSUPPORTED = (
+    "done", "aborted", "failed", "uncertain", "unsupported")
+_OK, _ABORT, _UNSUPPORTED = "ok", "abort", UNSUPPORTED
 _SELECTED = "selected"
 log = logging.getLogger("wayswitch")
 
@@ -476,7 +477,15 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
             return SpanResult("failed", True)
         if not append_only():
             return SpanResult("aborted")
-        if tree.insert_text(node, start, target) is not True:
+        inserted = tree.insert_text(node, start, target)
+        if inserted is a11y.NOT_SUPPORTED:
+            _drain_thread_events()
+            if (not safe() or stopped() or len(events) != first
+                    or tree.character_count(node) != count or tree.caret(node) != caret
+                    or read(start, caret) != source or not safe() or stopped()):
+                return SpanResult("failed", True)
+            return SpanResult(UNSUPPORTED, False)
+        if inserted is not True:
             return SpanResult("failed", True)
         combined = target + source
         if read(start, start + len(combined)) != combined:
