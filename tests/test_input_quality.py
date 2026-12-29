@@ -44,3 +44,22 @@ def test_layout_preserves_punctuation_but_prefers_complete_words(detector, typed
 def test_punctuation_respects_target_exception(detector):
     det = Detector(detector.keymap, detector.models, {"привет"})
     assert decide(det, "ghbdtn,").action == "keep"
+
+
+@pytest.mark.parametrize("name", [
+    "git", "rebase", "worktree", "diff", "grep", "config", "github", "gitlab", "reflog",
+])
+def test_technical_words_stay_english_and_convert_from_russian(detector, name):
+    assert decide(detector, name).action == "keep"
+    keys = keys_for_text(detector.keymap, name, US)
+    result = detector.decide(keys, RU, US)
+    assert (result.action, result.target_text) == ("fix", name)
+
+
+def test_technical_terms_respect_exceptions_and_short_words(detector):
+    det = Detector(detector.keymap, detector.models, {"worktree"})
+    assert decide(det, "цщклекуу", RU).action == "keep"
+    assert decide(det, "кг", RU).action == "keep"
+    assert decide(det, "ru").action == "keep"
+    det.set_personal_words({("ru", "пшерги")})
+    assert decide(det, "пшерги", RU).action == "keep"

@@ -45,7 +45,10 @@ TECH_MARKERS = ("://", "@", "--", ".com", ".ru", ".org", ".net", ".io", ".dev")
 # набранное в US, выглядит как «ghbdtn/»; Ё — Shift+grave, и «Ёлка» — «~krf».
 # Хвостовой «/» и ведущий «~» — не путь, а пунктуация/буква другой раскладки.
 PATH_MARKERS = ("/", "\\", "~")
-TECH_WORDS = {"http", "https", "ftp", "www", "ssh", "git", "sudo", "apt", "dnf"}
+TECH_WORDS = {
+    "http", "https", "ftp", "www", "ssh", "git", "sudo", "apt", "dnf",
+    "worktree", "github", "gitlab", "rebase", "diff", "grep", "config", "reflog",
+}
 FILE_EXTENSIONS = frozenset(
     "py js ts rs html css txt csv toml json yaml yml log pdf zip md cpp sh jpg docx git".split()
 )
@@ -785,6 +788,11 @@ class Detector:
         short = len(b.core) < sens.min_length
         if b.valid and b.in_dict and not short:
             return fix("dict-b", 1.0)
+
+        if b.lang == "en" and not short and b.core.lower() in TECH_WORDS:
+            if self.is_excluded(b.core):
+                return keep("exception")
+            return fix("dict-tech", 1.0)
 
         # 8. Короткие слова — только частотные и только в контексте своего языка.
         if short:
