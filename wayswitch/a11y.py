@@ -174,6 +174,7 @@ class AtspiProbe:
         self._kwin_owner = None
         self._activation = (0, 0)
         self._hint = (0, 0.0)
+        self._browser_pid = 0
         self._watch_real_focus = query is None
         self._watcher: _FocusWatch | None = None
         self._lock = threading.Lock()
@@ -193,9 +194,10 @@ class AtspiProbe:
             if self._activation != (0, 0):
                 self._activation = (0, 0)
                 self._hint = (0, 0.0)
+                self._browser_pid = 0
                 self.invalidate()
 
-    def report_window(self, sender, epoch, serial, pid, app):
+    def report_window(self, sender, epoch, serial, pid, app, *, browser=False):
         if not sender or sender != self._kwin_owner:
             return False
         if not all(isinstance(v, str) for v in (epoch, serial, pid, app)):
@@ -208,20 +210,32 @@ class AtspiProbe:
         self._activation = order
         valid = (pid.isascii() and pid.isdecimal() and len(pid) <= 10
                  and int(pid) <= 0xffffffff and len(app) <= 256)
+        previous = self._confirmed_browser()
         self._hint = (int(pid) if valid else 0, self._clock())
-        self.invalidate()
+        self._browser_pid = self._hint[0] if browser and app in (
+            "chromium", "google-chrome", "google-chrome-stable") else 0
+        if not self._browser_pid or self._browser_pid != previous:
+            self.invalidate()
         return valid
 
     def hint_pid(self):
         pid, received = self._hint
         return pid if self._clock() - received < 1.5 else 0
 
+    def _confirmed_browser(self):
+        return self._browser_pid if self._clock() - self._hint[1] < 0.8 else 0
+
     def _query_window(self):
         pid = self.hint_pid()
+        if browser := self._confirmed_browser():
+            return query_focus(hint_pid=pid, browser_pid=browser)
         return query_focus(hint_pid=pid) if pid else query_focus()
 
     def snapshot(self) -> FocusSnapshot:
         with self._lock:
+            if (self._browser_pid and self._snap.taken_at - self._hint[1] < 0.8
+                    and not self._confirmed_browser()):
+                return FocusSnapshot(generation=self._generation)
             return self._snap
 
     def poke(self) -> None:
@@ -490,7 +504,8 @@ def _ordered_apps(tree, apps, hint_pid):
     yield from deferred
 
 
-def find_focus(tree, root, focused_pid: int = 0, *, hint_pid: int = 0) -> FocusSnapshot:
+def find_focus(tree, root, focused_pid: int = 0, *, hint_pid: int = 0,
+               browser_pid: int = 0) -> FocusSnapshot:
     """Обход подтверждённого окна: редактируемое поле либо защищённый ввод."""
     active = None
     scoped = None
@@ -506,7 +521,16 @@ def find_focus(tree, root, focused_pid: int = 0, *, hint_pid: int = 0) -> FocusS
             continue
         if focused_pid:
             scoped = (app, name)
-        for window in tree.children(app) or []:
+        windows = tree.children(app) or []
+        # Chromium can omit ACTIVE until the first window switch. Only KWin can
+        # corroborate a single browser window, never an arbitrary FOCUSED node.
+        if (browser_pid and name in ("Chromium", "Google Chrome")
+                and tree.pid(app) == browser_pid and 0 < len(windows) <= 16):
+            candidates = [w for w in windows if tree.window_class(w) != "RootView"]
+            if (len(candidates) == 1 and tree.window_class(candidates[0]) == "BrowserRootView"
+                    and _state_bit(tree.state(candidates[0]), SHOWING)):
+                scoped = (candidates[0], name)
+        for window in windows:
             remaining[0] -= 1
             if remaining[0] <= 0:
                 return FocusSnapshot()
@@ -516,6 +540,8 @@ def find_focus(tree, root, focused_pid: int = 0, *, hint_pid: int = 0) -> FocusS
                 break
         if active:
             break
+    if browser_pid and active and tree.pid(active[0]) != browser_pid:
+        return FocusSnapshot()
     active = active or scoped
     if active is None:
         return FocusSnapshot()
@@ -806,6 +832,10 @@ class _DbusTree:
         got = self._call(node, ACC, "GetInterfaces", None, "(as)")
         return got[0] if got else None
 
+    def window_class(self, node):
+        got = self._call(node, ACC, "GetAttributes", None, "(a{ss})")
+        return got[0].get("class") if got else None
+
     def input_type(self, node):
         got = self._call(node, ACC, "GetAttributes", None, "(a{ss})")
         return got[0].get("text-input-type", "").lower() if got else None
@@ -986,7 +1016,7 @@ def query_shell_app_ids() -> tuple[str, ...]:
         return ()
 
 
-def query_focus(*, hint_pid=0) -> FocusSnapshot:
+def query_focus(*, hint_pid=0, browser_pid=0) -> FocusSnapshot:
     """Приложение в фокусе и признак защищённого ввода (блокирует на D-Bus)."""
     global _CONN
     context = query_shell_context()
@@ -997,8 +1027,9 @@ def query_focus(*, hint_pid=0) -> FocusSnapshot:
                              app_ids=context.app_ids)
     try:
         tree = _DbusTree(_a11y_connection())
-        if hint_pid and not context.pid:
-            # KWin меняет только порядок обхода. Флаг ACTIVE остаётся обязательным.
+        if browser_pid and not context.pid:
+            snap = find_focus(tree, ROOT, hint_pid=hint_pid, browser_pid=browser_pid)
+        elif hint_pid and not context.pid:
             snap = find_focus(tree, ROOT, hint_pid=hint_pid)
         else:
             snap = find_focus(tree, ROOT, context.pid)

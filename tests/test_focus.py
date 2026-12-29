@@ -2260,3 +2260,44 @@ def test_kde_alt_tab_waits_for_new_field_before_binding_queued_letters(changed, 
     else:
         assert ctrl._buffer_focus[2] == ("app", "new")
         assert [k.code for k in ctrl.buffer.current_word()] == [k.code for k in keys]
+
+
+def test_kwin_browser_confirmation_is_short_lived_and_scoped(monkeypatch):
+    clock = Clock()
+    probe = a11y.AtspiProbe(clock=clock)
+    probe.kwin_owner(":1")
+    monkeypatch.setattr(a11y, "query_focus", lambda **kw: kw.get("browser_pid", 0))
+    assert not probe.report_window(":2", "1", "1", "42", "chromium", browser=True)
+    assert probe.report_window(":1", "1", "2", "42", "chromium")
+    assert not probe._query_window()
+    assert probe.report_window(":1", "1", "3", "42", "chromium", browser=True)
+    generation = probe.snapshot().generation
+    assert probe.report_window(":1", "1", "4", "42", "chromium", browser=True)
+    assert probe.snapshot().generation == generation
+    assert probe._query_window() == 42
+    probe._snap = a11y.FocusSnapshot(app="Chromium", taken_at=clock.now)
+    clock.now += 1
+    assert not probe.snapshot().app
+    assert not probe._query_window()
+    probe._snap = a11y.FocusSnapshot(app="editor", taken_at=clock.now)
+    assert probe.snapshot().app == "editor"
+    assert probe.report_window(":1", "1", "5", "42", "chromium", browser=True)
+    assert probe.report_window(":1", "1", "6", "43", "editor")
+    assert not probe._query_window()
+
+
+def test_kwin_browser_confirmation_requires_one_matching_window_and_focused_field():
+    tree = editable_tree()
+    tree.nodes["app"]["name"] = "Chromium"
+    tree.nodes["window"]["state"] = (a11y.SHOWING,)
+    tree.window_class = lambda w: "BrowserRootView"
+    assert not a11y.find_focus(tree, "root", browser_pid=456).app
+    assert a11y.find_focus(tree, "root", browser_pid=123).field == "field"
+    tree.nodes["field"]["input_type"] = "password"
+    assert a11y.find_focus(tree, "root", browser_pid=123).password
+    tree.nodes["field"]["state"] = (a11y.EDITABLE,)
+    assert not a11y.find_focus(tree, "root", browser_pid=123).app
+    tree.nodes["field"]["state"] = (a11y.EDITABLE, a11y.FOCUSED)
+    tree.nodes["app"]["kids"].append("second")
+    tree.nodes["second"] = dict(state=(a11y.SHOWING,))
+    assert not a11y.find_focus(tree, "root", browser_pid=123).app

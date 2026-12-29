@@ -18,6 +18,11 @@ INTROSPECTION_XML = f"""
       <arg type="s" name="pid" direction="in"/><arg type="s" name="app" direction="in"/>
       <arg type="b" name="accepted" direction="out"/>
     </method>
+    <method name="ConfirmBrowserWindow">
+      <arg type="s" name="epoch" direction="in"/><arg type="s" name="serial" direction="in"/>
+      <arg type="s" name="pid" direction="in"/><arg type="s" name="app" direction="in"/>
+      <arg type="b" name="accepted" direction="out"/>
+    </method>
     <method name="Pause"/>
     <method name="Resume"/>
     <method name="FixLastWord"><arg type="b" name="ok" direction="out"/></method>
@@ -111,8 +116,9 @@ class DaemonService:
         from gi.repository import GLib
 
         c = self.controller
-        if method == "ReportActiveWindow":
-            accepted = c.backend.name == "kde" and c.probe.report_window(_sender, *params.unpack())
+        if method in ("ReportActiveWindow", "ConfirmBrowserWindow"):
+            accepted = c.backend.name == "kde" and c.probe.report_window(
+                _sender, *params.unpack(), browser=method == "ConfirmBrowserWindow")
             invocation.return_value(GLib.Variant("(b)", (accepted,)))
         elif method == "Pause":
             c.pause()
