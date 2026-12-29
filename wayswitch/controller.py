@@ -1700,16 +1700,19 @@ class Controller:
                 (g for g in groups if self.detector.lang_of_group(g) == target), None)
             result = mixed_layout(self.keymap, text, groups, self.detector.models, group)
             return (result, group) if result is not None else None
-        transforms = {"case": cycle_case, "translit": transliterate, "numbers": number_words}
+        if action == "case":
+            mode = self.config.gesture.case_mode if target is None else target
+            result = cycle_case(text, mode)
+            if result is None or keys_for_typing(
+                    text, groups[0], self.keymap, self.buffer.caps) is None:
+                return None
+            return result, groups[0]
+        transforms = {"translit": transliterate, "numbers": number_words}
         if action not in transforms:
             return None
         new_text = transforms[action](text)
         if new_text is None:
             return None
-        if action == "case":
-            if keys_for_typing(text, groups[0], self.keymap, self.buffer.caps) is None:
-                return None
-            return new_text, groups[0]
         target = self._group_for_text(new_text, groups)
         return (new_text, target) if target is not None else None
 

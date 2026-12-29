@@ -97,13 +97,15 @@ class Gesture:
     translit_key: str = ""
     numbers_key: str = ""
     case_key: str = ""
+    case_mode: str = "cycle"
     mixed_key: str = ""
     mixed_target: str = "current"
 
 
 OLD_SETTLE_MS = 30  # умолчание до 2.0.0a2
 # Маркер позволяет старым читателям отклонить будущий формат без перезаписи файла.
-CONFIG_SCHEMA = 5
+CONFIG_SCHEMA = 6
+CASE_MODES = ("cycle", "sentence", "invert")
 _SCHEMA_SECTION = "meta"
 _SCHEMA_KEY = "schema"
 
@@ -266,6 +268,8 @@ def _validate(cfg: Config) -> None:
         raise ConfigError("learn_after_converts: 0..5")
     if ge.manual not in MANUAL_MODES:
         raise ConfigError(f"manual: допустимо {MANUAL_MODES}")
+    if ge.case_mode not in CASE_MODES:
+        raise ConfigError(f"case_mode: допустимо {CASE_MODES}")
     if ge.mixed_target not in ("current", "ru", "en"):
         raise ConfigError("mixed_target: current, ru, en")
     if ge.tap_key.lower() not in GESTURE_KEY_NAMES:

@@ -191,6 +191,15 @@ class Preferences:
                             title=t, hint=h))
             self.sel_caps[field_name] = cap
             manual.add(row)
+        self.cb_case_mode = Adw.ComboRow(
+            title=_("Case conversion"),
+            model=Gtk.StringList.new([
+                _("Cycle through cases"), _("Sentence case"), _("Invert case")]),
+            selected=cfgmod.CASE_MODES.index(c.gesture.case_mode))
+        self.cb_case_mode.connect("notify::selected", lambda row, _p:
+                                  self._set("gesture", "case_mode",
+                                            cfgmod.CASE_MODES[row.get_selected()]))
+        manual.add(self.cb_case_mode)
         self.cb_mixed_target = Adw.ComboRow(
             title=_("Target for the selection key"),
             subtitle=_("Current layout is resolved when the key is pressed"),
@@ -290,6 +299,7 @@ class Preferences:
             self.sw_auto.set_active(c.general.auto_correct)
             self.cb_sens.set_selected(cfgmod.SENSITIVITY_NAMES.index(c.general.sensitivity))
             self.cb_manual.set_selected(cfgmod.MANUAL_MODES.index(c.gesture.manual))
+            self.cb_case_mode.set_selected(cfgmod.CASE_MODES.index(c.gesture.case_mode))
             self.cb_mixed_target.set_selected(("current", "ru", "en").index(c.gesture.mixed_target))
             self.key_cap.set_label(gesture_keys.human_name(c.gesture.tap_key))
             self.row_key.set_visible(c.gesture.manual == "tap_key")

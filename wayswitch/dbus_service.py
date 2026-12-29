@@ -31,6 +31,10 @@ INTROSPECTION_XML = f"""
     <method name="TranslitSelection"><arg type="b" name="ok" direction="out"/></method>
     <method name="NumberWordsSelection"><arg type="b" name="ok" direction="out"/></method>
     <method name="ChangeCaseSelection"><arg type="b" name="ok" direction="out"/></method>
+    <method name="ChangeCaseSelectionMode">
+      <arg type="s" name="mode" direction="in"/>
+      <arg type="b" name="ok" direction="out"/>
+    </method>
     <method name="MixedLayoutSelection">
       <arg type="s" name="target" direction="in"/>
       <arg type="b" name="ok" direction="out"/>
@@ -143,6 +147,10 @@ class DaemonService:
             invocation.return_value(GLib.Variant("(b)", (c.transform_selection("numbers"),)))
         elif method == "ChangeCaseSelection":
             invocation.return_value(GLib.Variant("(b)", (c.transform_selection("case"),)))
+        elif method == "ChangeCaseSelectionMode":
+            mode, = params.unpack()
+            invocation.return_value(GLib.Variant(
+                "(b)", (c.transform_selection("case", target=mode),)))
         elif method == "MixedLayoutSelection":
             target, = params.unpack()
             invocation.return_value(GLib.Variant(

@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from wayswitch import __version__
-from wayswitch.config import SENSITIVITY_NAMES
+from wayswitch.config import CASE_MODES, SENSITIVITY_NAMES
 from wayswitch.i18n import gettext as _
 
 
@@ -45,7 +45,8 @@ def build_parser() -> argparse.ArgumentParser:
         "fix-selection", help=_("correct selected text (assign a shortcut in system settings)")
     )
     sub.add_parser("translit", help=_("transliterate selected text: Привет ↔ Privet"))
-    sub.add_parser("change-case", help=_("cycle the case of selected text"))
+    case = sub.add_parser("change-case", help=_("change the case of selected text"))
+    case.add_argument("--mode", choices=CASE_MODES, help=_("override the configured case mode"))
     mixed = sub.add_parser("mixed-layout", help=_("convert selected words to a target layout"))
     mixed.add_argument("--to", dest="to_lang", required=True, choices=("ru", "en"),
                        help=_("explicit target language"))
@@ -139,6 +140,8 @@ def _selection(command: str, target: str | None = None) -> int:
         print(_(_SELECTION_UNAVAILABLE))
         return 1
     method, done, unconfirmed = _SELECTION_COMMANDS[command]
+    if command == "change-case" and target is not None:
+        method = "ChangeCaseSelectionMode"
     reply = call_daemon(method, target) if target is not None else call_daemon(method)
     if _single(reply) is True:
         print(_(done))
@@ -322,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
         return gui_main()
     try:
         if ns.command in _SELECTION_COMMANDS:
-            return _selection(ns.command, getattr(ns, "to_lang", None))
+            return _selection(ns.command, getattr(ns, "mode", None) or getattr(ns, "to_lang", None))
         if ns.command == "pause":
             call_daemon("Pause")
             print(_("paused"))

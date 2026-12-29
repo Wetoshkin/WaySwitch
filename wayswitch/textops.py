@@ -9,12 +9,19 @@ from __future__ import annotations
 import unicodedata
 
 
-def cycle_case(text: str) -> str | None:
-    """Unicode lower → upper → word capitals → lower; no locale-specific rules."""
+def cycle_case(text: str, mode: str = "cycle") -> str | None:
+    """Изменить регистр с сохранением разделителей и знаков."""
     cased = [c for c in text if c.lower() != c.upper()]
     if not cased or len(text) > MAX_TEXT:
         return None
-    if all(c.islower() for c in cased):
+    if mode == "invert":
+        result = text.swapcase()
+    elif mode == "sentence":
+        i = text.index(cased[0])
+        result = text[:i] + text[i].upper() + text[i + 1:].lower()
+    elif mode != "cycle":
+        return None
+    elif all(c.islower() for c in cased):
         result = text.upper()
     elif all(c.isupper() for c in cased):
         low, out, first = text.lower(), [], True

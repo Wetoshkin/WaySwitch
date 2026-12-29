@@ -44,6 +44,8 @@ def test_mixed_layout_requires_target_model():
     ('case', 'hello', 'HELLO', None), ('case', 'ПРИВЕТ', 'Привет', None),
     ('case', 'A', 'a', None), ('case', 'Я', 'я', None),
     ('case', 'A B', 'a b', None),
+    ('case', 'HELLO WORLD', 'Hello world', 'sentence'),
+    ('case', 'hELLO', 'Hello', 'invert'),
     ('mixed', 'привет vbh', 'привет мир', 'ru'), ('mixed', 'руддщ hello', 'hello hello', 'en'),
 ])
 def test_bound_actions_recheck_selection_and_use_no_clipboard(
@@ -230,3 +232,50 @@ def test_text_transport_refuses_unrepresentable_source(monkeypatch):
     ctrl, backend, _ = make_ctrl('ß', typist, monkeypatch=monkeypatch)
     assert not ctrl.transform_selection('case')
     assert backend.set_calls == [] and typist.calls == []
+
+
+@pytest.mark.parametrize("mode,source,expected", [
+    ("sentence", "  123, ПРИВЕТ МИР!", "  123, Привет мир!"),
+    ("invert", "пРИВЕТ, Мир! 42", "Привет, мИР! 42"),
+    ("cycle", "ПРИВЕТ МИР", "Привет Мир"),
+    ("invalid", "Привет", None), ("invert", "123 !", None),
+])
+def test_case_modes(mode, source, expected):
+    assert cycle_case(source, mode) == expected
+
+
+def test_case_mode_from_config_preserves_current_layout(monkeypatch):
+    from tests.fakes import RecordingTextTypist
+    from tests.test_selection import make_ctrl
+    typist = RecordingTextTypist()
+    ctrl, backend, _ = make_ctrl("ПРИВЕТ МИР", typist, current=RU, monkeypatch=monkeypatch)
+    ctrl.config.gesture.case_mode = "sentence"
+    assert ctrl.transform_selection("case")
+    assert typist.calls == [("type", "Привет мир")]
+    assert backend.set_calls == []
+
+
+def test_change_case_mode_cli(monkeypatch):
+    from wayswitch import cli
+    calls = []
+    def call(method, target=None):
+        calls.append((method, target))
+        return ({"selection_supported": True},) if method == "GetStatus" else (True,)
+    monkeypatch.setattr(cli, "call_daemon", call)
+    assert cli.main(["change-case", "--mode", "invert"]) == 0
+    assert calls[-1] == ("ChangeCaseSelectionMode", "invert")
+
+
+def test_case_mode_schema_roundtrip_and_validation(tmp_path):
+    from wayswitch import config
+    path = tmp_path / "config.toml"
+    previous = b'[meta]\nschema = 5\n[gesture]\ncase_key = "f8"\n'
+    path.write_bytes(previous)
+    cfg = config.load(path)
+    assert cfg.gesture.case_mode == "cycle"
+    cfg.gesture.case_mode = "invert"
+    config.save(cfg, path)
+    assert path.with_name("config.toml.before-schema-6").read_bytes() == previous
+    assert config.load(path).gesture == cfg.gesture
+    with pytest.raises(config.ConfigError):
+        config.from_dict({"gesture": {"case_mode": "unknown"}})
