@@ -2654,12 +2654,42 @@ def test_fragment_guard_does_not_cross_input_boundaries(env, action):
 
 
 def test_edited_fragment_has_no_early_url_rewrite(env):
+    probe = LateFieldProbe(env["clock"])
+    probe.confirmed = True
+    env["ctrl"].set_probe(probe)
+    env["ctrl"].native_replacer = RecordingReplacer()
     type_text(env, "foo")
     tap(env, kc.KEY_LEFT)
     env["clock"].now += 1.1
     env["backend"].current_index = RU
-    type_text(env, "цццю")
-    assert not env["corrected"]
+    type_text(env, "реезыЖ..")
+    assert not env["ctrl"].native_replacer.native
+    type_text(env, " реезыЖ..")
+    assert env["ctrl"].native_replacer.native == [("реезыЖ..", "https://")]
+
+
+@pytest.mark.parametrize("event", ["pause", "lock", "resync", "removed", "layout"])
+def test_fragment_does_not_survive_buffer_invalidation(env, event):
+    ctrl = env["ctrl"]
+    type_text(env, "word")
+    tap(env, kc.KEY_LEFT)
+    if event == "pause":
+        ctrl.pause()
+        tap(env, kc.KEY_BACKSPACE)
+        ctrl.resume()
+    elif event == "lock":
+        ctrl.set_locked(True)
+        ctrl.set_locked(False)
+        ctrl.resume(confirm_lock=True)
+    elif event == "resync":
+        ctrl.on_resync(1, [])
+    elif event == "removed":
+        ctrl.on_device_gone(1)
+    else:
+        ctrl.on_layout_changed(US, external=True)
+    env["clock"].now += 3
+    type_text(env, "ghbdtn ")
+    assert env["corrected"] == [("ghbdtn", "привет", False)]
 
 
 @pytest.mark.parametrize("source,converted", [

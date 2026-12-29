@@ -353,6 +353,7 @@ class Controller:
 
     def pause(self) -> None:
         self.paused = True
+        self._end_edit()
         self._alt_tab = self._after_switch = False
         self._layout_shortcut_partial_at = None
         if self.busy:
@@ -381,6 +382,7 @@ class Controller:
 
     def set_locked(self, on: bool) -> None:
         self.locked = on
+        self._end_edit()
         if on:
             self._alt_tab = self._after_switch = False
             self._layout_shortcut_partial_at = None
@@ -413,6 +415,7 @@ class Controller:
         if active == self._compositor_modal:
             return
         self._compositor_modal = active
+        self._end_edit()
         self._focus_after_modal = None if active else self.clock()
         self._focus_wait_cancel = True
         if self._focus_waiting:
@@ -653,7 +656,7 @@ class Controller:
                 and code not in self._gesture_keys and code not in kc.SHIFT_KEYS
                 and code != kc.KEY_PAUSE):
             self._last_fix = None
-        if value == 1 and code in kc.EDIT_KEYS:
+        if value == 1 and code in kc.EDIT_KEYS and not self.paused:
             self._last_edit_at = now
         if value == 1 and self.probe is not None \
                 and not (self.busy or self.paused or self.locked):
@@ -760,7 +763,7 @@ class Controller:
             self._buffer_private = False
         if value == 1 and code not in kc.MODIFIER_KEYS and not self.buffer.command_held():
             self._layout_shortcut_partial_at = None
-        if value == 1 and code in kc.EDIT_KEYS:
+        if value == 1 and code in kc.EDIT_KEYS and not self.paused:
             if code in (kc.KEY_LEFT, kc.KEY_RIGHT, kc.KEY_DELETE):
                 self._editing_fragment |= bool(self.buffer.current_word())
             elif code == kc.KEY_BACKSPACE:
@@ -912,6 +915,7 @@ class Controller:
             self._clear_context()
             self._skip_word = False
             self._last_external_layout_at = self.clock() if had_partial_word else None
+            self._end_edit()
         self._emit_status()
 
     def on_resync(self, device_id: int, held) -> None:
@@ -923,11 +927,15 @@ class Controller:
             # нажатия поверх него нельзя — сбросим буфер после исправления.
             self._busy_reset = True
         self.buffer.resync(device_id, held)
+        self._end_edit()
+        self._clear_context()
 
     def on_device_gone(self, device_id: int) -> None:
         if self.busy:
             self._busy_reset = True
         self.buffer.device_gone(device_id)
+        self._end_edit()
+        self._clear_context()
 
     # --- авторежим --------------------------------------------------------------
 
