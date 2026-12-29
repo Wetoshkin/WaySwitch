@@ -28,3 +28,19 @@ def test_filename_is_not_a_statistical_layout_match(detector, name):
 def test_dot_inside_known_word_is_still_a_letter(detector, text, expected):
     result = decide(detector, text)
     assert (result.action, result.target_text) == ("fix", expected)
+
+
+@pytest.mark.parametrize("typed,expected", [
+    ("ghbdtn,", "привет,"), ("Ghbdtn.", "Привет."), ("ghbdtn...", "привет..."),
+    ("ghbdtn?", "привет,"), ("ghbdtn/", "привет."), ("[kt,", "хлеб"),
+    ("uhb,", "гриб"), ("ltkf.", "делаю"), ("k.,k.", "люблю"), ("cj,frf", "собака"),
+    ("k.,k.,", "люблю,"),
+])
+def test_layout_preserves_punctuation_but_prefers_complete_words(detector, typed, expected):
+    result = decide(detector, typed)
+    assert (result.action, result.target_text) == ("fix", expected)
+
+
+def test_punctuation_respects_target_exception(detector):
+    det = Detector(detector.keymap, detector.models, {"привет"})
+    assert decide(det, "ghbdtn,").action == "keep"

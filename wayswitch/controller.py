@@ -1334,6 +1334,7 @@ class Controller:
         decision = self.detector.decide(
             keys, current, other, self._context_tuple(),
             short_words=self.config.general.short_words_fix,
+            punct_fix=self.config.general.punct_fix,
             two_capitals=self.config.general.two_capitals_fix and not self.buffer.caps,
             typo_fix=self.config.general.typo_fix and not self._secret_focus())
         log.debug("решение: %s (%s)", decision.action, decision.reason)

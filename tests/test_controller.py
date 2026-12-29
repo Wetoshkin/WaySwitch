@@ -2602,3 +2602,18 @@ def test_word_finished_while_locked_does_not_suppress_first_new_word(env, bounda
     ctrl.set_locked(False)
     type_text(env, "ghbdtn ")
     assert ctrl.stats["corrections"] == 1
+
+
+def test_punctuated_layout_undo_restores_original_and_spaces(env):
+    type_text(env, "ghbdtn,  ")
+    assert env["corrected"] == [("ghbdtn,", "привет,", False)]
+    env["typist"].events.clear()
+    assert env["ctrl"].manual_word()
+    assert typed_text(env) == "\b" * 9 + "ghbdtn,  "
+    assert env["backend"].current() == US
+
+
+def test_disabled_punctuation_does_not_guess_a_comma(env):
+    env["ctrl"].config.general.punct_fix = False
+    type_text(env, "ghbdtn, ")
+    assert not typed_text(env).endswith("привет, ")

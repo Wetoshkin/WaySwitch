@@ -490,6 +490,19 @@ class Detector:
         b = self.decode(keys, other_group)
         return b if b.lower() in URL_SCHEMES else None
 
+    def punctuated_word(self, source: str, target: str) -> str | None:
+        """Для US → RU предпочитаем целое слово, затем основу с буквальным знаком."""
+        if not source.endswith((",", ".")) or not target.endswith(("б", "ю")):
+            return None
+        model = self.models.get("ru")
+        if model is None or model.is_word(target):
+            return None
+        marks = "..." if source.endswith("...") else source[-1]
+        stem = target[:-len(marks)]
+        if len(stem) >= 3 and model.is_word(stem):
+            return stem + marks
+        return None
+
     def punct_fix(self, keys, current_group: int, other_group: int) -> str | None:
         """Знак препинания набран буквой из другой раскладки.
 
@@ -685,7 +698,7 @@ class Detector:
     def decide(self, keys, current_group: int, other_group: int,
                context: tuple[str | None, str | None] = (None, None), *,
                two_capitals: bool = False, short_words: bool = False,
-               typo_fix: bool = False) -> Decision:
+               typo_fix: bool = False, punct_fix: bool = True) -> Decision:
         a = self.hypothesis(keys, current_group)
         b = self.hypothesis(keys, other_group)
         sens = self.sensitivity
@@ -799,6 +812,13 @@ class Detector:
             stem, _, ext = a.core.lower().rpartition(".")
             if stem and ext in FILE_EXTENSIONS:
                 return keep("filename")
+
+        if punct_fix and a.lang == "en" and b.lang == "ru":
+            punctuated = self.punctuated_word(a.text, b.text)
+            if punctuated:
+                if self.is_excluded(punctuated.rstrip(",.")):
+                    return keep("exception")
+                return Decision("fix", punctuated, 1.0, "dict-punctuation", a, b)
 
         # 6–7. N-граммы.
         if not b.valid:

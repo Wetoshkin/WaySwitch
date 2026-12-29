@@ -57,6 +57,7 @@ class Settings:
     short_words_fix: bool = False
     masks: cfgmod.ExceptionRules = field(default_factory=cfgmod.ExceptionRules)
     typo_fix: bool = False
+    punct_fix: bool = True
 
 
 def load_settings() -> Settings:
@@ -70,7 +71,7 @@ def load_settings() -> Settings:
     return Settings(
         config.general.sensitivity, frozenset(exceptions), config.general.two_capitals_fix,
         LearnedWords().words, config.general.short_words_fix, masks,
-        config.general.typo_fix,
+        config.general.typo_fix, config.general.punct_fix,
     )
 
 
@@ -185,6 +186,7 @@ def build_report(
     decision = detector.decide(
         keys, source_group, target_group, (None, None), two_capitals=settings.two_capitals_fix,
         short_words=settings.short_words_fix, typo_fix=settings.typo_fix,
+        punct_fix=settings.punct_fix,
     )
     mask_reason = settings.masks.reason(decision.a.core)
     excluded = decision.a.core.lower() in settings.exceptions or mask_reason is not None
