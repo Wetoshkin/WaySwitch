@@ -207,28 +207,6 @@ class _Run:
     def commit(self) -> None:
         self.committed = True
 
-    def interrupted(self) -> bool:
-        """Был ли ввод или стоп после начала операции."""
-        return self._abort() or self._stop()
-
-    def cancel_native_setup(self) -> None:
-        """Нативная запись не началась: вернуть раскладку, Caps и обычный транспорт."""
-        self.committed = False
-        self.fast_switch = False
-        self.write_checked = False
-        caps, self.caps_toggle = self.caps_toggle, None
-        if caps is not None:
-            try:
-                caps()
-            except Exception as exc:  # noqa: BLE001 — откат по возможности
-                log.warning("не удалось вернуть Caps Lock: %s", type(exc).__name__)
-        if self.switched and self.restore_group is not None:
-            try:
-                self.backend.set(self.restore_group)
-            except Exception as exc:  # noqa: BLE001 — откат по возможности
-                log.warning("не удалось вернуть раскладку: %s", type(exc).__name__)
-        self.switched = False
-
     def validate_write(self) -> bool:
         try:
             self.write_checked = ((self._before_write is None or self._before_write() is True)
@@ -281,7 +259,7 @@ class _Run:
             return True
         return bool(self.backend.wait_applied(group, timeout))
 
-    def rollback(self) -> None:
+    def rollback(self, timeout=None) -> bool:
         """Слово не тронуто, а раскладку уже переключили — вернуть прежнюю."""
         if self.caps_toggle is not None and not self.committed:
             try:
@@ -292,8 +270,13 @@ class _Run:
         if self.switched and not self.committed and self.restore_group is not None:
             try:
                 self.backend.set(self.restore_group)
+                if (timeout is not None
+                        and not self.backend.wait_applied(self.restore_group, timeout)):
+                    return False
+                self.switched = False
             except Exception as exc:  # noqa: BLE001 — откат по возможности
                 log.warning("не удалось вернуть раскладку: %s", type(exc).__name__)
+        return not self.switched and self.caps_toggle is None
 
 
 class _NativeStop:
@@ -396,7 +379,7 @@ def _native_shape(plan: Plan):
 
 
 def _attempt_native(plan: Plan, run: _Run, setup,
-                    precheck_hold: bool = True, native_replacer=None):
+                    switch_timeout, precheck_hold: bool = True, native_replacer=None):
     """Один общий native-протокол для текстовой и клавиатурной печати.
 
     Возвращает статус попытки или _NATIVE_FALLBACK, если native-обработчик
@@ -413,6 +396,7 @@ def _attempt_native(plan: Plan, run: _Run, setup,
         return ABORTED
     if (precheck_hold and run.blocked()) or run.aborted():
         return ABORTED
+    original_group = run.restore_group
     setup_done = False
     prepared = False
     started = False
@@ -470,9 +454,14 @@ def _attempt_native(plan: Plan, run: _Run, setup,
     if result.status == UNSUPPORTED:
         # Провайдер отказался редактировать до изменения текста: снимаем
         # подготовку и повторяем обычным клавиатурным транспортом.
-        if run.interrupted():
+        if result.committed or not prepared or run.interruption():
             return FAILED
-        run.cancel_native_setup()
+        # Только явный отказ после подтверждённого переключения допускает откат.
+        run.committed = run.fast_switch = run.write_checked = False
+        run.restore_group = original_group
+        if not run.rollback(switch_timeout):
+            run.committed = True
+            return FAILED
         if (precheck_hold and run.blocked()) or run.aborted():
             return ABORTED
         return _NATIVE_FALLBACK
@@ -506,7 +495,7 @@ def _execute_keys(plan: Plan, typist, run: _Run, key_delay: float, sleep,
         native_result = _attempt_native(
             plan, run,
             lambda step: _key_setup(step, typist, session, run, switch_timeout),
-            precheck_hold=False, native_replacer=native_replacer)
+            switch_timeout, precheck_hold=False, native_replacer=native_replacer)
         if native_result is not _NATIVE_FALLBACK:
             return native_result
         if plan.require_verified and not (plan.allow_guarded_keys and run.keyboard_guard):
@@ -614,7 +603,7 @@ def _execute_text(plan: Plan, typist: TextTypist, run: _Run, switch_timeout: flo
         native_result = _attempt_native(
             plan, run,
             lambda step: _text_setup(step, typist, run, switch_timeout),
-            native_replacer=native_replacer)
+            switch_timeout, native_replacer=native_replacer)
         if native_result is not _NATIVE_FALLBACK:
             return native_result
         if plan.require_verified:

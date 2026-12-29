@@ -454,6 +454,11 @@ def _replace_checked(tree, focus, source, target, commit, stopped, events, safe,
             return SpanResult("aborted")
         inserted = tree.insert_text(node, start, target)
         if inserted is a11y.NOT_SUPPORTED:
+            _drain_thread_events()
+            if (not safe() or stopped() or len(events) != first
+                    or tree.character_count(node) != count or tree.caret(node) != caret
+                    or read(start, caret) != source or not safe() or stopped()):
+                return SpanResult("failed", True)
             return SpanResult(UNSUPPORTED, False)
         if inserted is not True:
             return SpanResult("failed", True)

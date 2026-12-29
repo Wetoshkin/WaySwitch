@@ -27,6 +27,8 @@ class _FakeDbusError(Exception):
 @pytest.mark.parametrize("remote,expected", [
     ("org.freedesktop.DBus.Error.NotSupported", a11y.NOT_SUPPORTED),
     ("org.freedesktop.DBus.Error.NoReply", None),
+    ("org.freedesktop.DBus.Error.Failed", None),
+    (None, None),
 ])
 def test_dbus_insert_reports_not_supported_as_editing_unsupported(remote, expected):
     tree = object.__new__(a11y._DbusTree)
@@ -47,7 +49,7 @@ def test_dbus_insert_reports_not_supported_as_editing_unsupported(remote, expect
         if method == "Get":
             return SimpleNamespace(unpack=lambda: ("Rune",))
         if method == "InsertText":
-            raise _FakeDbusError("edit failed")
+            raise _FakeDbusError("nested org.freedesktop.DBus.Error.NotSupported")
         raise AssertionError(method)
 
     tree._conn = SimpleNamespace(call_sync=call_sync)
@@ -1748,17 +1750,23 @@ def test_plain_field_without_editable_interface_keeps_original_transport(plain_n
     assert native.tree.reads == native.tree.writes == native.committed == []
 
 
-def test_plain_field_not_supported_insert_is_uncommitted_unsupported(plain_native):
+@pytest.mark.parametrize("changed", [False, True])
+def test_plain_field_not_supported_insert_is_uncommitted_unsupported(plain_native, changed):
     native = plain_native
 
     def insert_not_supported(node, start, text):
         assert node == FIELD
         native.tree.writes.append(("insert", start, text))
+        if changed:
+            native.tree.text = "Test " + TARGET
         return a11y.NOT_SUPPORTED
 
     native.tree.insert_text = insert_not_supported
     result = editable.try_replace_kde(native.focus, SOURCE, TARGET,
                                       native.commit, native.stopped)
+    if changed:
+        assert result == editable.SpanResult("failed", True)
+        return
     assert result == editable.SpanResult(editable.UNSUPPORTED, False)
     assert native.tree.writes == [("insert", 5, TARGET)]
     assert native.tree.text == "Test " + SOURCE

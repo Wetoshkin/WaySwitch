@@ -899,3 +899,49 @@ def test_key_native_fast_switch_waits_for_shell_ack():
                    native_replacer=RecordingReplacer(native)) == DONE
     assert backend.set_calls == [RU]
     assert typist.taps() == []
+
+
+@pytest.mark.parametrize("lose_focus", [False, True])
+def test_unsupported_after_ack_restores_only_while_still_focused(lose_focus):
+    acks = []
+
+    class Backend(FakeBackend):
+        needs_layout_ack = True
+
+        def wait_applied(self, index, timeout):
+            acks.append(index)
+            return True
+
+    plan = key_plan()
+    plan.require_verified = True
+    backend, typist = Backend(current=US), RecordingTypist()
+    lost = False
+
+    def native(commit, stopped):
+        nonlocal lost
+        assert stopped.reserve_anchor() and commit()
+        lost = lose_focus
+        return SpanResult(UNSUPPORTED, False)
+
+    result = execute(plan, typist, backend, restore_group=US, stop=lambda: lost,
+                     native_replacer=RecordingReplacer(native))
+    assert result == (FAILED if lost else ABORTED)
+    assert backend.set_calls == acks == ([RU] if lost else [RU, US])
+    assert not typist.taps()
+
+
+def test_unsupported_failed_restore_never_retypes():
+    class Backend(FakeBackend):
+        def set(self, index):
+            if index == US:
+                raise RuntimeError("restore failed")
+            super().set(index)
+
+    def native(commit, stopped):
+        assert stopped.reserve_anchor() and commit()
+        return SpanResult(UNSUPPORTED, False)
+
+    typist = RecordingTypist()
+    assert execute(key_plan(), typist, Backend(current=US), restore_group=US,
+                   native_replacer=RecordingReplacer(native)) == FAILED
+    assert not typist.taps()
