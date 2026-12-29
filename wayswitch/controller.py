@@ -116,6 +116,7 @@ class LastFix:
     # его дописали: по нему потом сбрасывается счётчик отмен.
     word: str = ""
     secret: bool = False
+    manual_punctuation: bool = False
 
 
 class Controller:
@@ -648,6 +649,10 @@ class Controller:
             # Любая другая клавиша рвёт серию Shift: результат второго тапа
             # больше не может управлять будущей фразой.
             self._word_gesture = None
+        if (value and self._last_fix and self._last_fix.manual_punctuation
+                and code not in self._gesture_keys and code not in kc.SHIFT_KEYS
+                and code != kc.KEY_PAUSE):
+            self._last_fix = None
         if value == 1 and code in kc.EDIT_KEYS:
             self._last_edit_at = now
         if value == 1 and self.probe is not None \
@@ -963,6 +968,8 @@ class Controller:
 
     def _clear_context(self) -> None:
         """Сбросить контекст и обесценить все ожидающие колбэки done."""
+        if self._last_fix and self._last_fix.manual_punctuation:
+            self._last_fix = None
         self.context.clear()
         self._pending_learning = None
         if self.buffer.is_empty():
@@ -1478,6 +1485,8 @@ class Controller:
                 if not ok:
                     return
                 self._last_fix = None
+                if last.manual_punctuation:
+                    return
                 self.stats["undo"] += 1
                 letters = "".join(c for c in original if c.isalpha() or c in "-'").lower()
                 if letters and not secret and not last.secret:
@@ -1522,11 +1531,18 @@ class Controller:
         learning_scope = self._learning_scope()
         learning_source = self.keymap.decode(word, current)
         learning_end = len(self.buffer.phrase())
+        punctuated = None
+        if (done is None and self.config.general.punct_fix
+                and self.detector.lang_of_group(current) == "en"
+                and self.detector.lang_of_group(other) == "ru"):
+            punctuated = self.detector.punctuated_word(learning_source, text)
+            if punctuated:
+                text = punctuated
 
         def finish(ok: bool, secret: bool) -> None:
             if done is not None:
                 done(ok, secret)
-            elif ok and not secret and learning_scope is not None:
+            elif ok and not punctuated and not secret and learning_scope is not None:
                 def learn():
                     self._learn_manual(learning_source, text, other, learning_scope, learning_end)
 
@@ -1542,7 +1558,8 @@ class Controller:
                     word_text=text, tail=tail)
 
         self._schedule_fix(word, tail, other, text + " " * tail, manual=True,
-                           reason="manual", group_before=current, done=finish,
+                           reason="manual-punct" if punctuated else "manual",
+                           group_before=current, done=finish,
                            secret=secret or bool(done and last and last.secret))
         return True
 
@@ -1644,7 +1661,8 @@ class Controller:
     def _undo_span(self, last: LastFix | None) -> list[KeyPress] | None:
         """Клавиши последнего автоисправления в хвосте буфера — если его ещё
         можно откатить (окно не истекло, после него ничего не набрано)."""
-        if last is None or self.clock() - last.time > self.config.general.undo_window_sec:
+        if last is None or (not last.manual_punctuation and
+                            self.clock() - last.time > self.config.general.undo_window_sec):
             return None
         phrase = self.buffer.phrase()
         end = len(phrase)
@@ -2598,7 +2616,11 @@ class Controller:
             self._clear_context()
         if manual:
             self.stats["manual"] += 1
-            if reason != "undo":
+            if reason == "manual-punct" and not lost:
+                # «привет,» могло получиться из ghbdtn, или ghbdtn? — сохраняем точные клавиши.
+                self._last_fix = LastFix(list(keys), word_keys, group_before, self.clock(),
+                                         end=fixed_end, secret=secret, manual_punctuation=True)
+            elif reason != "undo":
                 self._last_fix = None
         else:
             self.stats["corrections"] += 1

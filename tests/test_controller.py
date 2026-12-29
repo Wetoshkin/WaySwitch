@@ -2660,3 +2660,37 @@ def test_edited_fragment_has_no_early_url_rewrite(env):
     env["backend"].current_index = RU
     type_text(env, "цццю")
     assert not env["corrected"]
+
+
+@pytest.mark.parametrize("source,converted", [
+    ("Ghbdtn", "Привет"), ("ghbdtn  ", "привет  "), ("ghbdtn, ", "привет, "),
+    ("ghbdtn.  ", "привет.  "), ("ghbdtn...", "привет..."), ("cj,frf", "собака"),
+    ("ghbdtn? ", "привет, "),
+])
+def test_pause_every_step_preserves_exact_word(env, source, converted):
+    cfg = Config()
+    cfg.general.auto_correct = False
+    cfg.gesture.manual = "pause_key"
+    env["ctrl"].reload_config(cfg)
+    type_text(env, source)
+    for step in range(10):
+        env["typist"].events.clear()
+        tap(env, kc.KEY_PAUSE)
+        expected = source if step % 2 else converted
+        assert typed_text(env) == "\b" * len(source) + expected
+        assert env["backend"].current() == (US if step % 2 else RU)
+        assert not env["typist"].stuck()
+    assert not env["exceptions"]
+    assert env["ctrl"].stats["undo"] == 0
+
+
+def test_manual_punctuation_is_invalid_after_click(env):
+    type_text(env, "ghbdtn,")
+    ctrl = env["ctrl"]
+    assert ctrl.manual_word()
+    assert typed_text(env).endswith("привет,")
+    ctrl.on_click()
+    type_text(env, "привет,")
+    env["typist"].events.clear()
+    assert ctrl.manual_word()
+    assert typed_text(env).endswith("ghbdtn?")
